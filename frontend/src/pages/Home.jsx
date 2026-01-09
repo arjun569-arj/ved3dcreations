@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowRight, Box, Sparkles } from 'lucide-react';
 import { Button } from '../components/ui/button';
@@ -18,6 +18,7 @@ export default function Home() {
   const [categories, setCategories] = useState([]);
   const [heroImages, setHeroImages] = useState([]);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const navigate = useNavigate();
 
   useEffect(() => {
     fetchCategories();
@@ -61,17 +62,17 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen pt-20" data-testid="home-page">
+    <div className="min-h-screen pt-28 md:pt-32" data-testid="home-page">
       <section className="relative min-h-[90vh] flex items-center overflow-hidden" data-testid="hero-section">
-        <div className="absolute inset-0" style={{ background: 'radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.15), transparent 70%)' }} />
+        <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.15), transparent 70%)' }} />
         
-        <div className="max-w-7xl mx-auto px-6 md:px-12 w-full">
+        <div className="max-w-7xl mx-auto px-6 md:px-12 w-full relative z-10">
           <div className="grid lg:grid-cols-2 gap-12 items-center">
             <motion.div
               initial={{ opacity: 0, x: -50 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.7 }}
-              className="space-y-8"
+              className="space-y-8 relative z-20"
             >
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/30 text-primary text-sm font-mono tracking-wider uppercase" data-testid="hero-badge">
                 <Sparkles className="h-4 w-4" />
@@ -89,15 +90,17 @@ export default function Home() {
                 Transform your imagination into tangible art. Explore our curated collection of 3D printed masterpieces, from functional accessories to decorative marvels.
               </p>
 
-              <div className="flex items-center gap-4 pt-4">
-                <Button asChild className="rounded-full bg-primary hover:bg-primary/90 text-white px-8 py-6 text-lg shadow-[0_0_20px_rgba(139,92,246,0.3)] hover:shadow-[0_0_30px_rgba(139,92,246,0.5)] hover:-translate-y-1 transition-all duration-300">
-                  <Link to="/products" data-testid="explore-button">
-                    Explore Collections
-                    <ArrowRight className="ml-2 h-5 w-5" />
-                  </Link>
+              <div className="flex flex-col sm:flex-row items-center gap-4 pt-4">
+                <Button 
+                  onClick={() => navigate('/products')}
+                  className="w-full sm:w-auto rounded-full bg-primary hover:bg-primary/90 text-white px-8 py-6 text-lg shadow-[0_0_20px_rgba(139,92,246,0.3)] hover:shadow-[0_0_30px_rgba(139,92,246,0.5)] hover:-translate-y-1 transition-all duration-300"
+                  data-testid="explore-button"
+                >
+                  Explore Collections
+                  <ArrowRight className="ml-2 h-5 w-5" />
                 </Button>
                 
-                <div className="px-6 py-3 rounded-full glass-morphic text-sm" data-testid="free-shipping-badge">
+                <div className="w-full sm:w-auto text-center px-6 py-3 rounded-full glass-morphic text-sm" data-testid="free-shipping-badge">
                   <span className="text-accent font-semibold">Free Shipping</span> on orders ₹2000+
                 </div>
               </div>

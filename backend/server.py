@@ -200,6 +200,12 @@ class EmailSubscription(BaseModel):
     email: EmailStr
     subscribed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+class ContactMessage(BaseModel):
+    name: str
+    email: EmailStr
+    subject: str
+    message: str
+
 class PasswordResetToken(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -225,6 +231,8 @@ class Review(BaseModel):
 
 class Settings(BaseModel):
     razorpay_enabled: bool = True
+    announcement_message: Optional[str] = ""
+    announcement_enabled: bool = False
 
 def hash_password(password: str) -> str:
     return pwd_context.hash(password)
@@ -279,7 +287,11 @@ async def attach_ratings_to_products(products: List[dict]):
 async def get_settings():
     settings = await db.settings.find_one({}, {"_id": 0})
     if not settings:
-        return {"razorpay_enabled": True}
+        return {
+            "razorpay_enabled": True,
+            "announcement_message": "",
+            "announcement_enabled": False
+        }
     return settings
 
 @api_router.post("/auth/register")
@@ -450,10 +462,22 @@ async def upload_product_image(product_id: str, image_data: dict):
     return {"message": "Image added", "images": images}
 
 @api_router.get("/products", response_model=List[Product])
-async def get_products(category_id: Optional[str] = None, search: Optional[str] = None):
+async def get_products(
+    category_id: Optional[str] = None, 
+    search: Optional[str] = None,
+    min_price: Optional[float] = None,
+    max_price: Optional[float] = None
+):
     query = {}
     if category_id:
         query["category_id"] = category_id
+    
+    if min_price is not None or max_price is not None:
+        query["price"] = {}
+        if min_price is not None:
+            query["price"]["$gte"] = min_price
+        if max_price is not None:
+            query["price"]["$lte"] = max_price
     
     if search:
         query["$or"] = [
@@ -463,7 +487,7 @@ async def get_products(category_id: Optional[str] = None, search: Optional[str] 
             {"tags": {"$regex": search, "$options": "i"}}
         ]
     
-    products = await db.products.find(query, {"_id": 0}).to_list(1000)
+    products = await db.products.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
     await attach_ratings_to_products(products)
     for prod in products:
         if isinstance(prod.get("created_at"), str):
@@ -576,6 +600,33 @@ async def add_to_cart(item: CartItem, current_user: dict = Depends(get_current_u
         )
     
     return {"message": "Item added to cart"}
+
+@api_router.put("/cart/update")
+async def update_cart_quantity(item: CartItem, current_user: dict = Depends(get_current_user)):
+    cart = await db.carts.find_one({"user_id": current_user["id"]}, {"_id": 0})
+    if not cart:
+        raise HTTPException(status_code=404, detail="Cart not found")
+    
+    items = cart.get("items", [])
+    found = False
+    for i in items:
+        if i["product_id"] == item.product_id:
+            i["quantity"] = item.quantity
+            found = True
+            break
+    
+    if not found:
+        raise HTTPException(status_code=404, detail="Item not found in cart")
+    
+    # Remove item if quantity is 0 or less
+    if item.quantity <= 0:
+        items = [i for i in items if i["product_id"] != item.product_id]
+
+    await db.carts.update_one(
+        {"user_id": current_user["id"]},
+        {"$set": {"items": items, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    return {"message": "Cart updated"}
 
 @api_router.get("/cart")
 async def get_cart(current_user: dict = Depends(get_current_user)):
@@ -824,7 +875,11 @@ async def get_admin_stats():
 async def get_admin_settings():
     settings = await db.settings.find_one({}, {"_id": 0})
     if not settings:
-        return {"razorpay_enabled": True}
+        return {
+            "razorpay_enabled": True,
+            "announcement_message": "",
+            "announcement_enabled": False
+        }
     return settings
 
 @api_router.put("/admin/settings", dependencies=[Depends(get_admin_user)])
@@ -1011,6 +1066,46 @@ async def subscribe_email(email_data: dict):
     await send_email(email, "Welcome to Ved3dCreations Newsletter!", welcome_html)
     
     return {"message": "Successfully subscribed to newsletter"}
+
+@api_router.post("/contact")
+async def contact_us(message: ContactMessage):
+    # Save message to database
+    doc = message.model_dump()
+    doc["created_at"] = datetime.now(timezone.utc).isoformat()
+    await db.contacts.insert_one(doc)
+    
+    # Send notification email to admin
+    admin_email = "ved3dcreations@gmail.com"
+    notification_html = f"""
+    <html>
+        <body style="font-family: sans-serif; padding: 20px;">
+            <h2 style="color: #8b5cf6;">New Contact Message</h2>
+            <p><strong>From:</strong> {message.name} ({message.email})</p>
+            <p><strong>Subject:</strong> {message.subject}</p>
+            <p><strong>Message:</strong></p>
+            <div style="background: #f3f4f6; padding: 15px; border-radius: 8px;">
+                {message.message}
+            </div>
+        </body>
+    </html>
+    """
+    await send_email(admin_email, f"New Contact: {message.subject}", notification_html)
+    
+    # Send auto-reply to user
+    auto_reply_html = f"""
+    <html>
+        <body style="font-family: sans-serif; padding: 20px;">
+            <h2 style="color: #8b5cf6;">Thank you for contacting Ved3dCreations!</h2>
+            <p>Hi {message.name},</p>
+            <p>We've received your message regarding "<strong>{message.subject}</strong>". Our team will review it and get back to you as soon as possible.</p>
+            <br>
+            <p>Best regards,<br>The Ved3dCreations Team</p>
+        </body>
+    </html>
+    """
+    await send_email(message.email, "Message Received - Ved3dCreations", auto_reply_html)
+    
+    return {"message": "Message sent successfully"}
 
 @api_router.get("/admin/subscriptions", dependencies=[Depends(get_admin_user)])
 async def get_subscriptions():

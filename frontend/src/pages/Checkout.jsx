@@ -32,7 +32,39 @@ export default function Checkout() {
     fetchCart();
     fetchSettings();
     loadRazorpayScript();
+    fetchUserProfile();
   }, []);
+
+  const fetchUserProfile = async () => {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    try {
+      const response = await axios.get(`${API}/profile`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const profile = response.data;
+      if (profile) {
+        setShippingAddress(prev => {
+          const newAddress = { ...prev };
+          if (profile.name) newAddress.fullName = profile.name;
+          if (profile.phone) newAddress.phone = profile.phone;
+          
+          if (profile.address) {
+            if (typeof profile.address === 'object') {
+              // If it's the full object we saved earlier
+              Object.assign(newAddress, profile.address);
+            } else {
+              // If it's just the street address string
+              newAddress.address = profile.address;
+            }
+          }
+          return newAddress;
+        });
+      }
+    } catch (error) {
+      console.error('Failed to fetch profile:', error);
+    }
+  };
 
   const fetchSettings = async () => {
     try {
@@ -84,6 +116,23 @@ export default function Checkout() {
     return subtotal + shipping;
   };
 
+  const saveUserProfile = async () => {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    try {
+      await axios.put(
+        `${API}/profile`,
+        {
+          phone: shippingAddress.phone,
+          address: shippingAddress
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+    } catch (error) {
+      console.error('Failed to auto-save profile details:', error);
+    }
+  };
+
   const handleRazorpayPayment = async (razorpayOrderId, backendOrderId, amount) => {
     const token = localStorage.getItem('token');
     const user = JSON.parse(localStorage.getItem('user'));
@@ -106,6 +155,7 @@ export default function Checkout() {
             },
             { headers: { Authorization: `Bearer ${token}` } }
           );
+          await saveUserProfile();
           toast.success('Order placed successfully!');
           navigate('/orders');
         } catch (error) {
@@ -189,6 +239,7 @@ export default function Checkout() {
         );
         await handleRazorpayPayment(razorpayOrderResponse.data.id, backendOrderId, totalAmount);
       } else {
+        await saveUserProfile();
         toast.success('Order placed successfully!');
         navigate('/orders');
       }

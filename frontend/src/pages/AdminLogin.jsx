@@ -59,7 +59,6 @@ export default function AdminLogin({ setUser }) {
             </div>
             <h2 className="text-3xl font-bold" data-testid="admin-login-title">Admin Login</h2>
             <p className="text-muted-foreground">Access the admin dashboard</p>
-            <p className="text-sm text-accent">Default: admin@3dstore.com / Admin@123</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4" data-testid="admin-login-form">
@@ -70,7 +69,6 @@ export default function AdminLogin({ setUser }) {
                 <Input
                   id="email"
                   type="email"
-                  placeholder="admin@3dstore.com"
                   value={credentials.email}
                   onChange={(e) => setCredentials({ ...credentials, email: e.target.value })}
                   className="pl-10 bg-white/5 border-white/10 focus:border-primary/50 focus:ring-primary/20 h-12"
@@ -87,7 +85,6 @@ export default function AdminLogin({ setUser }) {
                 <Input
                   id="password"
                   type="password"
-                  placeholder="••••••••"
                   value={credentials.password}
                   onChange={(e) => setCredentials({ ...credentials, password: e.target.value })}
                   className="pl-10 bg-white/5 border-white/10 focus:border-primary/50 focus:ring-primary/20 h-12"

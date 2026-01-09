@@ -21,6 +21,8 @@ export default function Products() {
   const [categories, setCategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -42,7 +44,7 @@ export default function Products() {
     }, 300);
 
     return () => clearTimeout(delayDebounceFn);
-  }, [selectedCategory, searchQuery]);
+  }, [selectedCategory, searchQuery, minPrice, maxPrice]);
 
   const fetchCategories = async () => {
     try {
@@ -61,6 +63,12 @@ export default function Products() {
       }
       if (searchQuery) {
         url += `search=${encodeURIComponent(searchQuery)}&`;
+      }
+      if (minPrice) {
+        url += `min_price=${minPrice}&`;
+      }
+      if (maxPrice) {
+        url += `max_price=${maxPrice}&`;
       }
       const response = await axios.get(url);
       setProducts(response.data);
@@ -81,6 +89,58 @@ export default function Products() {
           <h1 className="text-4xl md:text-5xl font-semibold tracking-tight mb-4" data-testid="products-title">Our Collection</h1>
           <p className="text-base md:text-lg text-muted-foreground">Browse our curated selection of 3D printed masterpieces</p>
         </motion.div>
+
+        {products.length > 0 && selectedCategory === 'all' && !searchQuery && (
+          <div className="mb-16" data-testid="latest-products-section">
+            <div className="flex items-center gap-2 mb-6">
+              <div className="h-px flex-1 bg-white/10" />
+              <h2 className="text-xl font-medium text-primary uppercase tracking-widest px-4">Latest Arrivals</h2>
+              <div className="h-px flex-1 bg-white/10" />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {products.slice(0, 3).map((product, index) => (
+                <motion.div
+                  key={`latest-${product.id}`}
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.5, delay: index * 0.1 }}
+                  onClick={() => navigate(`/products/${product.id}`)}
+                  className="relative group cursor-pointer"
+                >
+                  <div className="absolute -inset-0.5 bg-gradient-to-r from-primary to-accent rounded-2xl blur opacity-20 group-hover:opacity-40 transition duration-500" />
+                  <div className="relative glass-morphic rounded-2xl overflow-hidden h-40 flex">
+                    <div className="w-1/3 h-full overflow-hidden bg-muted/20">
+                      {product.images && product.images.length > 0 ? (
+                        <img
+                          src={getImageUrl(product.images[0])}
+                          alt={product.name}
+                          className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <Package className="h-8 w-8 text-muted-foreground" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="w-2/3 p-4 flex flex-col justify-between">
+                      <div>
+                        <h3 className="font-medium text-foreground line-clamp-1">{product.name}</h3>
+                        <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{product.description}</p>
+                      </div>
+                      <div className="flex items-center justify-between mt-2">
+                        <span className="text-primary font-semibold">₹{product.price.toFixed(2)}</span>
+                        <div className="flex items-center gap-1 text-[10px] bg-yellow-500/10 text-yellow-500 px-1.5 py-0.5 rounded-full">
+                          <Star className="h-3 w-3 fill-yellow-500" />
+                          {product.average_rating?.toFixed(1) || '0.0'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-col md:flex-row items-start md:items-center gap-6 mb-12" data-testid="filter-section">
           <div className="flex items-center gap-4 w-full md:w-auto">
@@ -108,6 +168,29 @@ export default function Products() {
               className="pl-10 bg-white/5 border-white/10 w-full"
               data-testid="search-input"
             />
+          </div>
+
+          <div className="flex items-center gap-2 w-full md:w-auto">
+            <span className="text-sm text-muted-foreground whitespace-nowrap">Price:</span>
+            <div className="flex items-center gap-2">
+              <Input
+                type="number"
+                placeholder="Min"
+                value={minPrice}
+                onChange={(e) => setMinPrice(e.target.value)}
+                className="w-20 md:w-24 bg-white/5 border-white/10"
+                data-testid="min-price-filter"
+              />
+              <span className="text-muted-foreground">-</span>
+              <Input
+                type="number"
+                placeholder="Max"
+                value={maxPrice}
+                onChange={(e) => setMaxPrice(e.target.value)}
+                className="w-20 md:w-24 bg-white/5 border-white/10"
+                data-testid="max-price-filter"
+              />
+            </div>
           </div>
         </div>
 

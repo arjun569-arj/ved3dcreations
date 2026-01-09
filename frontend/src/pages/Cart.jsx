@@ -60,6 +60,24 @@ export default function Cart({ setCartCount }) {
     }
   };
 
+  const updateQuantity = async (productId, newQuantity) => {
+    if (newQuantity < 1) {
+      removeFromCart(productId);
+      return;
+    }
+
+    const token = localStorage.getItem('token');
+    try {
+      await axios.put(`${API}/cart/update`, 
+        { product_id: productId, quantity: newQuantity },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      fetchCart();
+    } catch (error) {
+      toast.error('Failed to update quantity');
+    }
+  };
+
   const calculateTotal = () => {
     return cart.items?.reduce((total, item) => {
       const product = products[item.product_id];
@@ -108,8 +126,8 @@ export default function Cart({ setCartCount }) {
                       className="glass-morphic rounded-2xl p-6"
                       data-testid={`cart-item-${item.product_id}`}
                     >
-                      <div className="flex gap-6">
-                        <div className="w-24 h-24 rounded-lg overflow-hidden bg-muted/20 flex-shrink-0">
+                      <div className="flex flex-col sm:flex-row gap-6 relative">
+                        <div className="w-full sm:w-24 h-48 sm:h-24 rounded-lg overflow-hidden bg-muted/20 flex-shrink-0">
                           {product.images && product.images.length > 0 ? (
                             <img src={getImageUrl(product.images[0])} alt={product.name} className="w-full h-full object-cover" />
                           ) : (
@@ -120,17 +138,33 @@ export default function Cart({ setCartCount }) {
                         </div>
 
                         <div className="flex-1">
-                          <h3 className="text-xl font-medium mb-2" data-testid={`cart-item-name-${item.product_id}`}>{product.name}</h3>
-                          <p className="text-muted-foreground text-sm line-clamp-2">{product.description}</p>
-                          <div className="flex items-center gap-4 mt-4">
+                          <h3 className="text-xl font-medium mb-2 pr-8" data-testid={`cart-item-name-${item.product_id}`}>{product.name}</h3>
+                          <p className="text-muted-foreground text-sm line-clamp-2 mb-4">{product.description}</p>
+                          <div className="flex flex-wrap items-center justify-between gap-4 mt-auto">
                             <span className="text-2xl font-semibold text-primary" data-testid={`cart-item-price-${item.product_id}`}>₹{product.price.toFixed(2)}</span>
-                            <span className="text-muted-foreground" data-testid={`cart-item-quantity-${item.product_id}`}>Qty: {item.quantity}</span>
+                            <div className="flex items-center gap-2 bg-muted/20 rounded-full p-1 border border-white/10">
+                              <button
+                                onClick={() => updateQuantity(item.product_id, item.quantity - 1)}
+                                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors"
+                                data-testid={`decrease-quantity-${item.product_id}`}
+                              >
+                                <Minus className="h-3 w-3" />
+                              </button>
+                              <span className="w-6 text-center font-medium" data-testid={`cart-item-quantity-${item.product_id}`}>{item.quantity}</span>
+                              <button
+                                onClick={() => updateQuantity(item.product_id, item.quantity + 1)}
+                                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors"
+                                data-testid={`increase-quantity-${item.product_id}`}
+                              >
+                                <Plus className="h-3 w-3" />
+                              </button>
+                            </div>
                           </div>
                         </div>
 
                         <button
                           onClick={() => removeFromCart(item.product_id)}
-                          className="text-destructive hover:text-destructive/80 transition-colors duration-300"
+                          className="absolute top-0 right-0 text-destructive hover:text-destructive/80 transition-colors duration-300"
                           data-testid={`remove-item-${item.product_id}`}
                         >
                           <Trash2 className="h-5 w-5" />

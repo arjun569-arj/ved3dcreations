@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ShoppingCart, Play, Package, Check, Star, User } from 'lucide-react';
+import { ShoppingCart, Play, Package, Check, Star, User, Plus, Minus } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { toast } from 'sonner';
 import axios from 'axios';
@@ -23,6 +23,7 @@ export default function ProductDetail({ setCartCount }) {
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState(0);
   const [addingToCart, setAddingToCart] = useState(false);
+  const [quantity, setQuantity] = useState(1);
 
   useEffect(() => {
     fetchProduct();
@@ -62,7 +63,7 @@ export default function ProductDetail({ setCartCount }) {
     try {
       await axios.post(
         `${API}/cart/add`,
-        { product_id: product.id, quantity: 1 },
+        { product_id: product.id, quantity: quantity },
         { headers: { Authorization: `Bearer ${token}` } }
       );
       toast.success('Added to cart!');
@@ -244,6 +245,26 @@ export default function ProductDetail({ setCartCount }) {
                   <span className="text-muted-foreground">Free shipping on orders above ₹2000</span>
                 </li>
               </ul>
+            </div>
+
+            <div className="flex items-center gap-4 mb-6">
+              <span className="text-lg font-semibold">Quantity</span>
+              <div className="flex items-center gap-2 bg-muted/20 rounded-full p-1 border border-white/10">
+                <button
+                  onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                  className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors"
+                  disabled={quantity <= 1}
+                >
+                  <Minus className="h-4 w-4" />
+                </button>
+                <span className="w-8 text-center font-semibold text-lg">{quantity}</span>
+                <button
+                  onClick={() => setQuantity(quantity + 1)}
+                  className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             <Button

@@ -20,6 +20,7 @@ import AdminUsers from './pages/AdminUsers';
 import AdminHero from './pages/AdminHero';
 import AdminSettings from './pages/AdminSettings';
 import Navbar from './components/Navbar';
+import Footer from './components/Footer';
 import { Toaster } from './components/ui/sonner';
 import { ThemeProvider } from './components/ThemeProvider';
 
@@ -111,6 +112,7 @@ function App() {
             <Route path="/admin/hero" element={<ProtectedRoute adminOnly><AdminHero /></ProtectedRoute>} />
             <Route path="/admin/settings" element={<ProtectedRoute adminOnly><AdminSettings /></ProtectedRoute>} />
           </Routes>
+          <Footer />
           <Toaster position="top-right" />
         </BrowserRouter>
       </div>

@@ -65,11 +65,22 @@ export default function Profile() {
       const response = await axios.get(`${API}/profile`, {
         headers: { Authorization: `Bearer ${token}` }
       });
+      const addr = response.data.address;
+      let formattedAddress = '';
+      if (addr) {
+        if (typeof addr === 'object') {
+          const parts = [addr.address, addr.city, addr.state, addr.pincode].filter(Boolean);
+          formattedAddress = parts.join(', ');
+        } else {
+          formattedAddress = addr;
+        }
+      }
+
       setProfile({
         name: response.data.name || '',
         email: response.data.email || '',
         phone: response.data.phone || '',
-        address: response.data.address || '',
+        address: formattedAddress,
         photo_url: response.data.photo_url || ''
       });
     } catch (error) {
