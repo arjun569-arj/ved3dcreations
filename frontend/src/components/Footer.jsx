@@ -21,44 +21,11 @@ export default function Footer() {
                 className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-2"
               >
                 <Instagram className="h-5 w-5" />
-                <span className="text-sm font-medium">Follow us on Instagram</span>
+                <span className="text-sm font-medium">
+                  Follow us on Instagram
+                </span>
               </a>
             </div>
-          </div>
-
-          <div>
-            <h3 className="font-semibold mb-4">Quick Links</h3>
-            <ul className="space-y-2 text-muted-foreground">
-              <li>
-                <a href="/" className="hover:text-primary transition-colors">
-                  Home
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/products"
-                  className="hover:text-primary transition-colors"
-                >
-                  Products
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/contact"
-                  className="hover:text-primary transition-colors"
-                >
-                  Contact
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/profile"
-                  className="hover:text-primary transition-colors"
-                >
-                  My Account
-                </a>
-              </li>
-            </ul>
           </div>
 
           <div>
