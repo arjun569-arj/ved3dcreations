@@ -24,7 +24,7 @@ filelock==3.20.2
 flake8==7.3.0
 frozenlist==1.8.0
 fsspec==2025.12.0
-google-ai-generativelanguage==0.6.15
+google-ai-generativelanguage
 google-api-core
 google-api-python-client
 google-auth
@@ -72,13 +72,13 @@ platformdirs==4.5.1
 pluggy==1.6.0
 propcache==0.4.1
 proto-plus==1.27.0
-protobuf==5.29.5
+protobuf
 pyasn1==0.6.1
 pyasn1_modules==0.4.2
 pycodestyle==2.14.0
 pycparser==2.23
-pydantic==2.12.5
-pydantic_core==2.41.5
+pydantic
+pydantic_core
 pyflakes==3.4.0
 Pygments==2.19.2
 PyJWT==2.10.1
