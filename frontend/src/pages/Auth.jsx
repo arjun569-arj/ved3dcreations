@@ -145,6 +145,18 @@ export default function Auth({ setUser }) {
             >
               {isLogin ? "Don't have an account? Sign up" : 'Already have an account? Login'}
             </button>
+
+            {isLogin && (
+              <div className="pt-2">
+                <Link
+                  to="/admin/login"
+                  className="text-sm font-medium bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 bg-clip-text text-transparent hover:from-indigo-400 hover:via-purple-400 hover:to-pink-400 transition-all duration-300 border-t border-white/10 pt-4 block"
+                  data-testid="admin-login-link"
+                >
+                  Admin Login
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       </motion.div>
