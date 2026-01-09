@@ -1,0 +1,316 @@
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { CreditCard, Wallet } from 'lucide-react';
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group';
+import { toast } from 'sonner';
+import axios from 'axios';
+
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const API = `${BACKEND_URL}/api`;
+
+export default function Checkout() {
+  const [cart, setCart] = useState({ items: [] });
+  const [products, setProducts] = useState({});
+  const [paymentMethod, setPaymentMethod] = useState('razorpay');
+  const [shippingAddress, setShippingAddress] = useState({
+    fullName: '',
+    address: '',
+    city: '',
+    state: '',
+    pincode: '',
+    phone: ''
+  });
+  const [processing, setProcessing] = useState(false);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    fetchCart();
+    loadRazorpayScript();
+  }, []);
+
+  const loadRazorpayScript = () => {
+    return new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  };
+
+  const fetchCart = async () => {
+    const token = localStorage.getItem('token');
+    try {
+      const response = await axios.get(`${API}/cart`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setCart(response.data);
+      
+      const productDetails = {};
+      for (const item of response.data.items || []) {
+        const prod = await axios.get(`${API}/products/${item.product_id}`);
+        productDetails[item.product_id] = prod.data;
+      }
+      setProducts(productDetails);
+    } catch (error) {
+      console.error('Failed to fetch cart:', error);
+    }
+  };
+
+  const calculateTotal = () => {
+    const subtotal = cart.items?.reduce((total, item) => {
+      const product = products[item.product_id];
+      return total + (product?.price || 0) * item.quantity;
+    }, 0) || 0;
+    const shipping = subtotal >= 2000 ? 0 : 100;
+    return subtotal + shipping;
+  };
+
+  const handleRazorpayPayment = async (orderId, amount) => {
+    const token = localStorage.getItem('token');
+    const user = JSON.parse(localStorage.getItem('user'));
+
+    const options = {
+      key: 'rzp_test_S1UT2SJhchEV7j',
+      amount: amount * 100,
+      currency: 'INR',
+      name: 'Ved3dCreations',
+      description: '3D Printed Products',
+      order_id: orderId,
+      handler: async function (response) {
+        try {
+          await axios.post(
+            `${API}/orders`,
+            {
+              items: cart.items,
+              total_amount: amount,
+              shipping_address: shippingAddress,
+              payment_method: 'razorpay',
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_order_id: response.razorpay_order_id
+            },
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          toast.success('Order placed successfully!');
+          navigate('/orders');
+        } catch (error) {
+          toast.error('Failed to create order');
+        }
+      },
+      prefill: {
+        name: user.name,
+        email: user.email,
+        contact: shippingAddress.phone
+      },
+      theme: {
+        color: '#8b5cf6'
+      }
+    };
+
+    const paymentObject = new window.Razorpay(options);
+    paymentObject.open();
+  };
+
+  const handlePlaceOrder = async (e) => {
+    e.preventDefault();
+    
+    if (!shippingAddress.fullName || !shippingAddress.address || !shippingAddress.city || !shippingAddress.pincode || !shippingAddress.phone) {
+      toast.error('Please fill all shipping details');
+      return;
+    }
+
+    setProcessing(true);
+    const token = localStorage.getItem('token');
+    const totalAmount = calculateTotal();
+
+    try {
+      if (paymentMethod === 'razorpay') {
+        const orderResponse = await axios.post(
+          `${API}/orders/create-razorpay-order`,
+          { amount: totalAmount },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        await handleRazorpayPayment(orderResponse.data.id, totalAmount);
+      } else {
+        await axios.post(
+          `${API}/orders`,
+          {
+            items: cart.items,
+            total_amount: totalAmount,
+            shipping_address: shippingAddress,
+            payment_method: 'cod'
+          },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        toast.success('Order placed successfully!');
+        navigate('/orders');
+      }
+    } catch (error) {
+      toast.error('Failed to place order');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const total = calculateTotal();
+
+  return (
+    <div className="min-h-screen pt-32 px-6 md:px-12 pb-20" data-testid="checkout-page">
+      <div className="max-w-7xl mx-auto">
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6 }}
+        >
+          <h1 className="text-4xl md:text-5xl font-semibold tracking-tight mb-12" data-testid="checkout-title">Checkout</h1>
+
+          <form onSubmit={handlePlaceOrder}>
+            <div className="grid lg:grid-cols-3 gap-8">
+              <div className="lg:col-span-2 space-y-6">
+                <div className="glass-morphic rounded-2xl p-6" data-testid="shipping-form">
+                  <h2 className="text-2xl font-semibold mb-6">Shipping Address</h2>
+                  
+                  <div className="grid md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="fullName">Full Name</Label>
+                      <Input
+                        id="fullName"
+                        value={shippingAddress.fullName}
+                        onChange={(e) => setShippingAddress({ ...shippingAddress, fullName: e.target.value })}
+                        className="bg-white/5 border-white/10"
+                        required
+                        data-testid="fullname-input"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="phone">Phone Number</Label>
+                      <Input
+                        id="phone"
+                        value={shippingAddress.phone}
+                        onChange={(e) => setShippingAddress({ ...shippingAddress, phone: e.target.value })}
+                        className="bg-white/5 border-white/10"
+                        required
+                        data-testid="phone-input"
+                      />
+                    </div>
+                    <div className="md:col-span-2 space-y-2">
+                      <Label htmlFor="address">Address</Label>
+                      <Input
+                        id="address"
+                        value={shippingAddress.address}
+                        onChange={(e) => setShippingAddress({ ...shippingAddress, address: e.target.value })}
+                        className="bg-white/5 border-white/10"
+                        required
+                        data-testid="address-input"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="city">City</Label>
+                      <Input
+                        id="city"
+                        value={shippingAddress.city}
+                        onChange={(e) => setShippingAddress({ ...shippingAddress, city: e.target.value })}
+                        className="bg-white/5 border-white/10"
+                        required
+                        data-testid="city-input"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="state">State</Label>
+                      <Input
+                        id="state"
+                        value={shippingAddress.state}
+                        onChange={(e) => setShippingAddress({ ...shippingAddress, state: e.target.value })}
+                        className="bg-white/5 border-white/10"
+                        required
+                        data-testid="state-input"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="pincode">Pincode</Label>
+                      <Input
+                        id="pincode"
+                        value={shippingAddress.pincode}
+                        onChange={(e) => setShippingAddress({ ...shippingAddress, pincode: e.target.value })}
+                        className="bg-white/5 border-white/10"
+                        required
+                        data-testid="pincode-input"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="glass-morphic rounded-2xl p-6" data-testid="payment-method">
+                  <h2 className="text-2xl font-semibold mb-6">Payment Method</h2>
+                  
+                  <RadioGroup value={paymentMethod} onValueChange={setPaymentMethod}>
+                    <div className="flex items-center space-x-3 p-4 rounded-lg border border-white/10 hover:border-primary/50 transition-colors duration-300" data-testid="razorpay-option">
+                      <RadioGroupItem value="razorpay" id="razorpay" />
+                      <Label htmlFor="razorpay" className="flex items-center gap-3 cursor-pointer flex-1">
+                        <CreditCard className="h-5 w-5 text-primary" />
+                        <div>
+                          <p className="font-medium">Online Payment (Razorpay)</p>
+                          <p className="text-sm text-muted-foreground">Pay securely with card, UPI, or netbanking</p>
+                        </div>
+                      </Label>
+                    </div>
+                    
+                    <div className="flex items-center space-x-3 p-4 rounded-lg border border-white/10 hover:border-primary/50 transition-colors duration-300" data-testid="cod-option">
+                      <RadioGroupItem value="cod" id="cod" />
+                      <Label htmlFor="cod" className="flex items-center gap-3 cursor-pointer flex-1">
+                        <Wallet className="h-5 w-5 text-accent" />
+                        <div>
+                          <p className="font-medium">Cash on Delivery</p>
+                          <p className="text-sm text-muted-foreground">Pay when you receive your order</p>
+                        </div>
+                      </Label>
+                    </div>
+                  </RadioGroup>
+                </div>
+              </div>
+
+              <div className="lg:col-span-1">
+                <div className="glass-morphic rounded-2xl p-6 sticky top-32" data-testid="order-summary">
+                  <h2 className="text-2xl font-semibold mb-6">Order Summary</h2>
+                  
+                  <div className="space-y-4 mb-6">
+                    {cart.items?.map((item) => {
+                      const product = products[item.product_id];
+                      if (!product) return null;
+                      return (
+                        <div key={item.product_id} className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">{product.name} x{item.quantity}</span>
+                          <span>₹{(product.price * item.quantity).toFixed(2)}</span>
+                        </div>
+                      );
+                    })}
+                    
+                    <div className="pt-4 border-t border-white/10">
+                      <div className="flex justify-between text-xl font-semibold">
+                        <span>Total</span>
+                        <span className="text-primary" data-testid="checkout-total">₹{total.toFixed(2)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <Button
+                    type="submit"
+                    disabled={processing}
+                    className="w-full rounded-full bg-primary hover:bg-primary/90 text-white py-6 text-lg shadow-[0_0_20px_rgba(139,92,246,0.3)] hover:shadow-[0_0_30px_rgba(139,92,246,0.5)] transition-all duration-300"
+                    data-testid="place-order-button"
+                  >
+                    {processing ? 'Processing...' : 'Place Order'}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </form>
+        </motion.div>
+      </div>
+    </div>
+  );
+}

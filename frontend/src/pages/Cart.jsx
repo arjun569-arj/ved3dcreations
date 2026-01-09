@@ -1,0 +1,209 @@
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { Trash2, ShoppingBag, Plus, Minus } from 'lucide-react';
+import { Button } from '../components/ui/button';
+import { toast } from 'sonner';
+import axios from 'axios';
+
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const API = `${BACKEND_URL}/api`;
+
+const getImageUrl = (url) => {
+  if (!url) return null;
+  if (url.startsWith('http')) return url;
+  return `${BACKEND_URL}${url}`;
+};
+
+export default function Cart({ setCartCount }) {
+  const [cart, setCart] = useState({ items: [] });
+  const [products, setProducts] = useState({});
+  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    fetchCart();
+  }, []);
+
+  const fetchCart = async () => {
+    const token = localStorage.getItem('token');
+    try {
+      const response = await axios.get(`${API}/cart`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setCart(response.data);
+      
+      const productDetails = {};
+      for (const item of response.data.items || []) {
+        const prod = await axios.get(`${API}/products/${item.product_id}`);
+        productDetails[item.product_id] = prod.data;
+      }
+      setProducts(productDetails);
+      setCartCount(response.data.items?.length || 0);
+    } catch (error) {
+      console.error('Failed to fetch cart:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const removeFromCart = async (productId) => {
+    const token = localStorage.getItem('token');
+    try {
+      await axios.delete(`${API}/cart/item/${productId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      toast.success('Item removed from cart');
+      fetchCart();
+    } catch (error) {
+      toast.error('Failed to remove item');
+    }
+  };
+
+  const calculateTotal = () => {
+    return cart.items?.reduce((total, item) => {
+      const product = products[item.product_id];
+      return total + (product?.price || 0) * item.quantity;
+    }, 0) || 0;
+  };
+
+  const total = calculateTotal();
+  const shippingFee = total >= 2000 ? 0 : 100;
+  const finalTotal = total + shippingFee;
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center pt-20" data-testid="loading">
+        <div className="text-center">
+          <ShoppingBag className="h-16 w-16 mx-auto mb-4 text-primary animate-pulse" />
+          <p className="text-muted-foreground">Loading cart...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen pt-32 px-6 md:px-12 pb-20" data-testid="cart-page">
+      <div className="max-w-7xl mx-auto">
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6 }}
+        >
+          <h1 className="text-4xl md:text-5xl font-semibold tracking-tight mb-12" data-testid="cart-title">Shopping Cart</h1>
+
+          {cart.items && cart.items.length > 0 ? (
+            <div className="grid lg:grid-cols-3 gap-8">
+              <div className="lg:col-span-2 space-y-4">
+                {cart.items.map((item, index) => {
+                  const product = products[item.product_id];
+                  if (!product) return null;
+
+                  return (
+                    <motion.div
+                      key={item.product_id}
+                      initial={{ opacity: 0, x: -30 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ duration: 0.4, delay: index * 0.1 }}
+                      className="glass-morphic rounded-2xl p-6"
+                      data-testid={`cart-item-${item.product_id}`}
+                    >
+                      <div className="flex gap-6">
+                        <div className="w-24 h-24 rounded-lg overflow-hidden bg-muted/20 flex-shrink-0">
+                          {product.images && product.images.length > 0 ? (
+                            <img src={getImageUrl(product.images[0])} alt={product.name} className="w-full h-full object-cover" />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center">
+                              <ShoppingBag className="h-8 w-8 text-muted-foreground" />
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex-1">
+                          <h3 className="text-xl font-medium mb-2" data-testid={`cart-item-name-${item.product_id}`}>{product.name}</h3>
+                          <p className="text-muted-foreground text-sm line-clamp-2">{product.description}</p>
+                          <div className="flex items-center gap-4 mt-4">
+                            <span className="text-2xl font-semibold text-primary" data-testid={`cart-item-price-${item.product_id}`}>₹{product.price.toFixed(2)}</span>
+                            <span className="text-muted-foreground" data-testid={`cart-item-quantity-${item.product_id}`}>Qty: {item.quantity}</span>
+                          </div>
+                        </div>
+
+                        <button
+                          onClick={() => removeFromCart(item.product_id)}
+                          className="text-destructive hover:text-destructive/80 transition-colors duration-300"
+                          data-testid={`remove-item-${item.product_id}`}
+                        >
+                          <Trash2 className="h-5 w-5" />
+                        </button>
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </div>
+
+              <div className="lg:col-span-1">
+                <motion.div
+                  initial={{ opacity: 0, x: 30 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.6, delay: 0.2 }}
+                  className="glass-morphic rounded-2xl p-6 sticky top-32"
+                  data-testid="cart-summary"
+                >
+                  <h2 className="text-2xl font-semibold mb-6">Order Summary</h2>
+                  
+                  <div className="space-y-4 mb-6">
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Subtotal</span>
+                      <span data-testid="subtotal">₹{total.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Shipping</span>
+                      <span data-testid="shipping-fee">
+                        {shippingFee === 0 ? (
+                          <span className="text-accent font-semibold">FREE</span>
+                        ) : (
+                          `₹${shippingFee.toFixed(2)}`
+                        )}
+                      </span>
+                    </div>
+                    {total < 2000 && total > 0 && (
+                      <p className="text-sm text-accent" data-testid="free-shipping-message">
+                        Add ₹{(2000 - total).toFixed(2)} more for free shipping!
+                      </p>
+                    )}
+                    <div className="pt-4 border-t border-white/10">
+                      <div className="flex justify-between text-xl font-semibold">
+                        <span>Total</span>
+                        <span className="text-primary" data-testid="total-amount">₹{finalTotal.toFixed(2)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <Button
+                    onClick={() => navigate('/checkout')}
+                    className="w-full rounded-full bg-primary hover:bg-primary/90 text-white py-6 text-lg shadow-[0_0_20px_rgba(139,92,246,0.3)] hover:shadow-[0_0_30px_rgba(139,92,246,0.5)] transition-all duration-300"
+                    data-testid="proceed-to-checkout"
+                  >
+                    Proceed to Checkout
+                  </Button>
+                </motion.div>
+              </div>
+            </div>
+          ) : (
+            <div className="text-center py-20" data-testid="empty-cart">
+              <ShoppingBag className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
+              <p className="text-xl text-muted-foreground mb-6">Your cart is empty</p>
+              <Button
+                onClick={() => navigate('/products')}
+                className="rounded-full bg-primary hover:bg-primary/90 text-white px-8 py-6 shadow-[0_0_20px_rgba(139,92,246,0.3)] transition-all duration-300"
+                data-testid="browse-products-button"
+              >
+                Browse Products
+              </Button>
+            </div>
+          )}
+        </motion.div>
+      </div>
+    </div>
+  );
+}
