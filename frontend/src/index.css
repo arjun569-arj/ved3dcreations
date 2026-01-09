@@ -82,4 +82,26 @@
     .scrollbar-hide::-webkit-scrollbar {
         display: none;
     }
+
+    @keyframes gradient-text {
+        0% { background-position: 0% 50%; }
+        50% { background-position: 100% 50%; }
+        100% { background-position: 0% 50%; }
+    }
+
+    .animate-gradient-text {
+        background: linear-gradient(
+            to right,
+            #8B5CF6,
+            #EC4899,
+            #F59E0B,
+            #10B981,
+            #3B82F6,
+            #8B5CF6
+        );
+        background-size: 200% auto;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        animation: gradient-text 4s linear infinite;
+    }
 }

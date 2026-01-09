@@ -22,6 +22,7 @@ from email.mime.multipart import MIMEMultipart
 import certifi
 import cloudinary
 import cloudinary.uploader
+import mailtrap as mt
 
 # Fix for pyOpenSSL/cryptography compatibility issues in some environments
 try:
@@ -67,36 +68,24 @@ JWT_EXPIRATION_HOURS = 24
 RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', 'rzp_test_dummy')
 RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET', 'dummy_secret')
 razorpay_client = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET))
+MAILTRAP_API_KEY = os.environ.get('MAILTRAP_API_KEY')
 
-SMTP_HOST = os.environ.get('SMTP_HOST', 'smtp.gmail.com')
-SMTP_PORT = int(os.environ.get('SMTP_PORT', '587'))
-SMTP_USER = os.environ.get('SMTP_USER', '')
-SMTP_PASSWORD = os.environ.get('SMTP_PASSWORD', '')
-FROM_EMAIL = os.environ.get('FROM_EMAIL', 'ved3dcreations@gmail.com')
+
 
 async def send_email(to_email: str, subject: str, html_content: str):
-    """Send email using SMTP"""
-    if not SMTP_USER or not SMTP_PASSWORD:
-        logger.warning("SMTP credentials not configured. Email not sent.")
-        return False
+    """Send email using mailtrap"""
     
     try:
-        message = MIMEMultipart('alternative')
-        message['Subject'] = subject
-        message['From'] = FROM_EMAIL
-        message['To'] = to_email
-        
-        html_part = MIMEText(html_content, 'html')
-        message.attach(html_part)
-        
-        await aiosmtplib.send(
-            message,
-            hostname=SMTP_HOST,
-            port=SMTP_PORT,
-            username=SMTP_USER,
-            password=SMTP_PASSWORD,
-            start_tls=True
-        )
+        mail = mt.Mail(
+                        sender=mt.Address(email="hello@ved3dcreations.com", name="Ved3dCreations"),
+                        to=[mt.Address(email=to_email)],
+                        subject=subject,
+                        html=html_content,
+                        category="Integration Test",
+                    )
+        client = mt.MailtrapClient(token=MAILTRAP_API_KEY)
+        response = client.send(mail)
+        print(response)
         logger.info(f"Email sent successfully to {to_email}")
         return True
     except Exception as e:
@@ -139,6 +128,7 @@ class ProductCreate(BaseModel):
     category_id: str
     images: Optional[List[str]] = None
     youtube_url: Optional[str] = None
+    tags: Optional[List[str]] = None
 
 class Product(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -149,7 +139,10 @@ class Product(BaseModel):
     category_id: str
     images: List[str] = []
     youtube_url: Optional[str] = None
+    tags: List[str] = []
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    average_rating: float = 0.0
+    review_count: int = 0
 
 class CartItem(BaseModel):
     product_id: str
@@ -186,6 +179,21 @@ class Order(BaseModel):
     razorpay_order_id: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+class HeroImage(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    url: str
+    title: Optional[str] = None
+    description: Optional[str] = None
+    order: int = 0
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class HeroImageCreate(BaseModel):
+    url: str
+    title: Optional[str] = None
+    description: Optional[str] = None
+    order: int = 0
+
 class EmailSubscription(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -200,6 +208,23 @@ class PasswordResetToken(BaseModel):
     expires_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc) + timedelta(hours=1))
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     used: bool = False
+
+class ReviewCreate(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    comment: str
+
+class Review(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    product_id: str
+    user_id: str
+    user_name: str
+    rating: int
+    comment: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class Settings(BaseModel):
+    razorpay_enabled: bool = True
 
 def hash_password(password: str) -> str:
     return pwd_context.hash(password)
@@ -237,6 +262,25 @@ async def get_admin_user(current_user: dict = Depends(get_current_user)):
     if not current_user.get("is_admin"):
         raise HTTPException(status_code=403, detail="Admin access required")
     return current_user
+
+async def attach_ratings_to_products(products: List[dict]):
+    for prod in products:
+        product_id = prod["id"]
+        reviews = await db.reviews.find({"product_id": product_id}).to_list(1000)
+        if reviews:
+            prod["review_count"] = len(reviews)
+            prod["average_rating"] = sum(r["rating"] for r in reviews) / len(reviews)
+        else:
+            prod["review_count"] = 0
+            prod["average_rating"] = 0.0
+    return products
+
+@api_router.get("/settings")
+async def get_settings():
+    settings = await db.settings.find_one({}, {"_id": 0})
+    if not settings:
+        return {"razorpay_enabled": True}
+    return settings
 
 @api_router.post("/auth/register")
 async def register(user_data: UserRegister):
@@ -301,6 +345,42 @@ async def login(credentials: UserLogin):
 async def get_me(current_user: dict = Depends(get_current_user)):
     return current_user
 
+@api_router.get("/hero-images", response_model=List[HeroImage])
+async def get_hero_images():
+    images = await db.hero_images.find({}, {"_id": 0}).sort("order", 1).to_list(100)
+    for img in images:
+        if isinstance(img.get("created_at"), str):
+            img["created_at"] = datetime.fromisoformat(img["created_at"])
+    return images
+
+@api_router.post("/hero-images", dependencies=[Depends(get_admin_user)])
+async def create_hero_image(image_data: HeroImageCreate):
+    image = HeroImage(
+        url=image_data.url,
+        title=image_data.title,
+        description=image_data.description,
+        order=image_data.order
+    )
+    doc = image.model_dump()
+    doc["created_at"] = doc["created_at"].isoformat()
+    await db.hero_images.insert_one(doc)
+    return image
+
+@api_router.put("/hero-images/{image_id}", dependencies=[Depends(get_admin_user)])
+async def update_hero_image(image_id: str, image_data: HeroImageCreate):
+    update_data = image_data.model_dump(exclude_unset=True)
+    result = await db.hero_images.update_one({"id": image_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Hero image not found")
+    return {"message": "Hero image updated"}
+
+@api_router.delete("/hero-images/{image_id}", dependencies=[Depends(get_admin_user)])
+async def delete_hero_image(image_id: str):
+    result = await db.hero_images.delete_one({"id": image_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Hero image not found")
+    return {"message": "Hero image deleted"}
+
 @api_router.post("/upload")
 async def upload_file(file: UploadFile = File(...), current_user: dict = Depends(get_current_user)):
     """Upload a file to Cloudinary and return its URL"""
@@ -347,7 +427,8 @@ async def create_product(product_data: ProductCreate):
         price=product_data.price,
         category_id=product_data.category_id,
         images=product_data.images or [],
-        youtube_url=product_data.youtube_url
+        youtube_url=product_data.youtube_url,
+        tags=product_data.tags or []
     )
     
     doc = product.model_dump()
@@ -369,12 +450,21 @@ async def upload_product_image(product_id: str, image_data: dict):
     return {"message": "Image added", "images": images}
 
 @api_router.get("/products", response_model=List[Product])
-async def get_products(category_id: Optional[str] = None):
+async def get_products(category_id: Optional[str] = None, search: Optional[str] = None):
     query = {}
     if category_id:
         query["category_id"] = category_id
     
+    if search:
+        query["$or"] = [
+            {"name": {"$regex": search, "$options": "i"}},
+            {"description": {"$regex": search, "$options": "i"}},
+            {"tags": {"$in": [search]}},
+            {"tags": {"$regex": search, "$options": "i"}}
+        ]
+    
     products = await db.products.find(query, {"_id": 0}).to_list(1000)
+    await attach_ratings_to_products(products)
     for prod in products:
         if isinstance(prod.get("created_at"), str):
             prod["created_at"] = datetime.fromisoformat(prod["created_at"])
@@ -386,9 +476,62 @@ async def get_product(product_id: str):
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
     
+    await attach_ratings_to_products([product])
+    
     if isinstance(product.get("created_at"), str):
         product["created_at"] = datetime.fromisoformat(product["created_at"])
     return product
+
+@api_router.post("/products/{product_id}/reviews")
+async def create_review(product_id: str, review_data: ReviewCreate, current_user: dict = Depends(get_current_user)):
+    # Check if product exists
+    product = await db.products.find_one({"id": product_id}, {"_id": 0})
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    
+    # Check if user has a delivered order for this product
+    delivered_order = await db.orders.find_one({
+        "user_id": current_user["id"],
+        "order_status": "delivered",
+        "items.product_id": product_id
+    })
+    
+    if not delivered_order:
+        raise HTTPException(
+            status_code=403, 
+            detail="You can only review products from delivered orders"
+        )
+    
+    # Check if user already reviewed this product
+    existing_review = await db.reviews.find_one({
+        "user_id": current_user["id"],
+        "product_id": product_id
+    })
+    
+    if existing_review:
+        raise HTTPException(status_code=400, detail="You have already reviewed this product")
+    
+    review = Review(
+        product_id=product_id,
+        user_id=current_user["id"],
+        user_name=current_user["name"],
+        rating=review_data.rating,
+        comment=review_data.comment
+    )
+    
+    doc = review.model_dump()
+    doc["created_at"] = doc["created_at"].isoformat()
+    
+    await db.reviews.insert_one(doc)
+    return review
+
+@api_router.get("/products/{product_id}/reviews", response_model=List[Review])
+async def get_product_reviews(product_id: str):
+    reviews = await db.reviews.find({"product_id": product_id}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    for review in reviews:
+        if isinstance(review.get("created_at"), str):
+            review["created_at"] = datetime.fromisoformat(review["created_at"])
+    return reviews
 
 @api_router.put("/products/{product_id}", dependencies=[Depends(get_admin_user)])
 async def update_product(product_id: str, product_data: ProductCreate):
@@ -454,6 +597,10 @@ async def remove_from_cart(product_id: str, current_user: dict = Depends(get_cur
 
 @api_router.post("/orders/create-razorpay-order")
 async def create_razorpay_order(amount_data: dict, current_user: dict = Depends(get_current_user)):
+    settings = await get_settings()
+    if not settings.get("razorpay_enabled", True):
+        raise HTTPException(status_code=400, detail="Razorpay is currently disabled")
+        
     amount_paise = int(amount_data["amount"] * 100)
     
     try:
@@ -599,18 +746,51 @@ async def update_payment_status(order_id: str, payment_data: dict, current_user:
 
 @api_router.get("/orders")
 async def get_user_orders(current_user: dict = Depends(get_current_user)):
-    orders = await db.orders.find({"user_id": current_user["id"]}, {"_id": 0}).to_list(100)
+    orders = await db.orders.find({"user_id": current_user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
     for order in orders:
         if isinstance(order.get("created_at"), str):
             order["created_at"] = datetime.fromisoformat(order["created_at"])
+            
+        populated_items = []
+        for item in order.get("items", []):
+            product = await db.products.find_one({"id": item["product_id"]}, {"_id": 0})
+            if product:
+                item["product_name"] = product.get("name")
+                item["product_price"] = product.get("price")
+                item["product_image"] = product.get("images")[0] if product.get("images") else None
+            populated_items.append(item)
+        order["items"] = populated_items
+        
     return orders
 
 @api_router.get("/admin/orders", dependencies=[Depends(get_admin_user)])
-async def get_all_orders():
-    orders = await db.orders.find({}, {"_id": 0}).to_list(1000)
+async def get_all_orders(status: Optional[str] = None):
+    query = {}
+    if status and status != "all":
+        query["order_status"] = status
+        
+    orders = await db.orders.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    
+    # Populate product details for each order
     for order in orders:
         if isinstance(order.get("created_at"), str):
             order["created_at"] = datetime.fromisoformat(order["created_at"])
+            
+        populated_items = []
+        for item in order.get("items", []):
+            product = await db.products.find_one({"id": item["product_id"]}, {"_id": 0})
+            if product:
+                item["product_name"] = product.get("name")
+                item["product_price"] = product.get("price")
+                item["product_image"] = product.get("images")[0] if product.get("images") else None
+            populated_items.append(item)
+        order["items"] = populated_items
+        
+        # Populate user email
+        user = await db.users.find_one({"id": order.get("user_id")}, {"_id": 0, "email": 1})
+        if user:
+            order["user_email"] = user.get("email")
+        
     return orders
 
 @api_router.get("/admin/users", dependencies=[Depends(get_admin_user)])
@@ -624,10 +804,13 @@ async def get_all_users():
 @api_router.get("/admin/stats", dependencies=[Depends(get_admin_user)])
 async def get_admin_stats():
     total_users = await db.users.count_documents({})
-    total_orders = await db.orders.count_documents({})
+    total_orders = await db.orders.count_documents({"order_status": {"$ne": "cancelled"}, "payment_status": {"$in": ["paid", "Cash on Delivery"]}})
     total_products = await db.products.count_documents({})
     
-    orders = await db.orders.find({}, {"_id": 0, "total_amount": 1}).to_list(1000)
+    orders = await db.orders.find(
+        {"order_status": {"$ne": "cancelled"}, "payment_status": {"$in": ["paid", "Cash on Delivery"]}}, 
+        {"_id": 0, "total_amount": 1}
+    ).to_list(1000)
     total_revenue = sum(order.get("total_amount", 0) for order in orders)
     
     return {
@@ -636,6 +819,18 @@ async def get_admin_stats():
         "total_products": total_products,
         "total_revenue": total_revenue
     }
+
+@api_router.get("/admin/settings", dependencies=[Depends(get_admin_user)])
+async def get_admin_settings():
+    settings = await db.settings.find_one({}, {"_id": 0})
+    if not settings:
+        return {"razorpay_enabled": True}
+    return settings
+
+@api_router.put("/admin/settings", dependencies=[Depends(get_admin_user)])
+async def update_settings(settings_data: Settings):
+    await db.settings.update_one({}, {"$set": settings_data.model_dump()}, upsert=True)
+    return {"message": "Settings updated successfully"}
 
 @api_router.delete("/admin/users/{user_id}", dependencies=[Depends(get_admin_user)])
 async def delete_user(user_id: str):
@@ -649,6 +844,10 @@ async def update_order_status(order_id: str, status_data: dict):
     order_status = status_data.get("order_status")
     if order_status not in ["placed", "confirmed", "packed", "shipped", "delivered", "cancelled"]:
         raise HTTPException(status_code=400, detail="Invalid order status")
+    
+    order = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
     
     update_fields = {"order_status": order_status}
     
@@ -665,6 +864,76 @@ async def update_order_status(order_id: str, status_data: dict):
     
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Order not found")
+    
+    # Send status update email
+    try:
+        user = await db.users.find_one({"id": order["user_id"]}, {"_id": 0})
+        if user and user.get("email"):
+            status_colors = {
+                "placed": "#3b82f6",
+                "confirmed": "#8b5cf6",
+                "packed": "#f59e0b",
+                "shipped": "#10b981",
+                "delivered": "#059669",
+                "cancelled": "#ef4444"
+            }
+            
+            status_messages = {
+                "placed": "Your order has been placed successfully.",
+                "confirmed": "Your order has been confirmed and is being processed.",
+                "packed": "Your order has been packed and is ready for shipment.",
+                "shipped": "Your order has been shipped! It's on its way to you.",
+                "delivered": "Your order has been delivered. Enjoy your 3D printed creations!",
+                "cancelled": "Your order has been cancelled."
+            }
+            
+            status_color = status_colors.get(order_status, "#8b5cf6")
+            status_msg = status_messages.get(order_status, f"Your order status has been updated to {order_status}.")
+            
+            tracking_info = ""
+            if "tracking_number" in update_fields and "courier_service" in update_fields:
+                tracking_info = f"""
+                <div style="background-color: #f0f9ff; padding: 20px; border-radius: 10px; margin: 20px 0; border-left: 4px solid #3b82f6;">
+                    <h3 style="margin-top: 0; color: #1e40af;">Tracking Information</h3>
+                    <p><strong>Courier:</strong> {update_fields['courier_service']}</p>
+                    <p><strong>Tracking Number:</strong> {update_fields['tracking_number']}</p>
+                </div>
+                """
+            
+            order_html = f"""
+            <html>
+            <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+                <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+                    <h2 style="color: {status_color};">Order Status Updated! 📦</h2>
+                    <p>Hi {user.get('name', 'Customer')},</p>
+                    <p>{status_msg}</p>
+                    
+                    <div style="background-color: #f5f5f5; padding: 20px; border-radius: 10px; margin: 20px 0;">
+                        <h3 style="margin-top: 0;">Order Details</h3>
+                        <p><strong>Order ID:</strong> {order['id'][:8].upper()}</p>
+                        <p><strong>New Status:</strong> <span style="color: {status_color}; font-weight: bold; text-transform: uppercase;">{order_status}</span></p>
+                        <p><strong>Items:</strong> {len(order.get('items', []))} item(s)</p>
+                    </div>
+                    
+                    {tracking_info}
+                    
+                    <p style="margin-top: 30px;">
+                        <a href="https://ved3dcreations.com/orders" style="background-color: #8b5cf6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px;">View Order Status</a>
+                    </p>
+                    
+                    <p style="margin-top: 30px; color: #666; font-size: 14px;">
+                        Questions? Contact us:<br>
+                        📧 ved3dcreations@gmail.com<br>
+                        📞 8553552031 / 9148452031
+                    </p>
+                </div>
+            </body>
+            </html>
+            """
+            await send_email(user["email"], f"Order Status Update - #{order['id'][:8].upper()}", order_html)
+    except Exception as e:
+        logger.error(f"Failed to send status update email: {str(e)}")
+        # Don't fail the request if email fails
     
     return {"message": "Order status updated successfully"}
 
@@ -889,6 +1158,44 @@ async def startup_db():
         await db.users.insert_one(doc)
         logger.info("Default admin created: admin@3dstore.com / Admin@123")
 
+    # Default hero images
+    hero_count = await db.hero_images.count_documents({})
+    if hero_count == 0:
+        default_heroes = [
+            {
+                "url": "https://images.unsplash.com/photo-1620062110593-4b3c37545aff?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1NzZ8MHwxfHNlYXJjaHwyfHwzZCUyMHByaW50ZWQlMjBhcnRpY3VsYXRlZCUyMGRyYWdvbiUyMHRveXxlbnwwfHx8fDE3Njc4OTYxMDd8MA&ixlib=rb-4.1.0&q=85",
+                "title": "Articulated Dragon",
+                "description": "Exquisite 3D printed articulated dragon",
+                "order": 0
+            },
+            {
+                "url": "https://images.unsplash.com/photo-1767498051839-c7fba864e657?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Nzd8MHwxfHNlYXJjaHwxfHxhcnRpc3RpYyUyMDNkJTIwcHJpbnRlZCUyMHZhc2UlMjBtb2Rlcm58ZW58MHx8fHwxNzY3ODk2MTAzfDA&ixlib=rb-4.1.0&q=85",
+                "title": "Artistic Vase",
+                "description": "Modern artistic 3D printed vase",
+                "order": 1
+            },
+            {
+                "url": "https://images.unsplash.com/photo-1678081624272-f41898308070?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDN8MHwxfHNlYXJjaHwyfHxjdXRlJTIwM2QlMjBwcmludGVkJTIwa2V5Y2hhaW4lMjBjaGFyYWN0ZXJ8ZW58MHx8fHwxNzY3ODk2MTI4fDA&ixlib=rb-4.1.0&q=85",
+                "title": "Cute Character",
+                "description": "Adorable 3D printed keychain character",
+                "order": 2
+            },
+            {
+                "url": "https://images.unsplash.com/photo-1601220363009-f7e66d095649?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Nzh8MHwxfHNlYXJjaHwxfHxtb2Rlcm4lMjAzZCUyMHByaW50ZWQlMjBwaG9uZSUyMHN0YW5kfGVufDB8fHx8MTc2Nzg5NjExMXww&ixlib=rb-4.1.0&q=85",
+                "title": "Phone Stand",
+                "description": "Functional and stylish 3D printed phone stand",
+                "order": 3
+            }
+        ]
+        for hero_data in default_heroes:
+            hero = HeroImage(**hero_data)
+            doc = hero.model_dump()
+            doc["created_at"] = doc["created_at"].isoformat()
+            await db.hero_images.insert_one(doc)
+        logger.info("Default hero images created")
+
 @app.on_event("shutdown")
 async def shutdown_db_client():
     client.close()
+
+

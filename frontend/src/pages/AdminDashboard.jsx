@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Users, ShoppingBag, Package, IndianRupee, ArrowRight } from 'lucide-react';
+import { Users, ShoppingBag, Package, IndianRupee, ArrowRight, Image as ImageIcon, Settings } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import axios from 'axios';
 
@@ -73,13 +73,13 @@ export default function AdminDashboard() {
             ))}
           </div>
 
-          <div className="grid md:grid-cols-3 gap-6">
+          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
             <Link to="/admin/products" data-testid="manage-products-link">
               <motion.div
                 initial={{ opacity: 0, x: -30 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.5 }}
-                className="glass-morphic rounded-2xl p-8 hover:border-primary/30 transition-all duration-300 group"
+                className="glass-morphic rounded-2xl p-8 hover:border-primary/30 transition-all duration-300 group h-full"
               >
                 <Package className="h-12 w-12 text-primary mb-4" />
                 <h3 className="text-2xl font-semibold mb-2 group-hover:text-primary transition-colors duration-300">Manage Products</h3>
@@ -92,11 +92,24 @@ export default function AdminDashboard() {
                 initial={{ opacity: 0, y: 30 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: 0.1 }}
-                className="glass-morphic rounded-2xl p-8 hover:border-primary/30 transition-all duration-300 group"
+                className="glass-morphic rounded-2xl p-8 hover:border-primary/30 transition-all duration-300 group h-full"
               >
                 <ShoppingBag className="h-12 w-12 text-accent mb-4" />
                 <h3 className="text-2xl font-semibold mb-2 group-hover:text-primary transition-colors duration-300">View Orders</h3>
                 <p className="text-muted-foreground">Track and manage customer orders</p>
+              </motion.div>
+            </Link>
+
+            <Link to="/admin/hero" data-testid="manage-hero-link">
+              <motion.div
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.15 }}
+                className="glass-morphic rounded-2xl p-8 hover:border-primary/30 transition-all duration-300 group h-full"
+              >
+                <ImageIcon className="h-12 w-12 text-yellow-500 mb-4" />
+                <h3 className="text-2xl font-semibold mb-2 group-hover:text-primary transition-colors duration-300">Hero Images</h3>
+                <p className="text-muted-foreground">Manage carousel images on the home page</p>
               </motion.div>
             </Link>
 
@@ -105,11 +118,24 @@ export default function AdminDashboard() {
                 initial={{ opacity: 0, x: 30 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.5, delay: 0.2 }}
-                className="glass-morphic rounded-2xl p-8 hover:border-primary/30 transition-all duration-300 group"
+                className="glass-morphic rounded-2xl p-8 hover:border-primary/30 transition-all duration-300 group h-full"
               >
                 <Users className="h-12 w-12 text-secondary mb-4" />
                 <h3 className="text-2xl font-semibold mb-2 group-hover:text-primary transition-colors duration-300">Manage Users</h3>
                 <p className="text-muted-foreground">View registered users and their details</p>
+              </motion.div>
+            </Link>
+
+            <Link to="/admin/settings" data-testid="manage-settings-link">
+              <motion.div
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.25 }}
+                className="glass-morphic rounded-2xl p-8 hover:border-primary/30 transition-all duration-300 group h-full"
+              >
+                <Settings className="h-12 w-12 text-slate-400 mb-4" />
+                <h3 className="text-2xl font-semibold mb-2 group-hover:text-primary transition-colors duration-300">Store Settings</h3>
+                <p className="text-muted-foreground">Configure payment options and store settings</p>
               </motion.div>
             </Link>
           </div>

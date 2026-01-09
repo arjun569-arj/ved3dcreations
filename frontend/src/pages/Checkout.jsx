@@ -16,6 +16,7 @@ export default function Checkout() {
   const [cart, setCart] = useState({ items: [] });
   const [products, setProducts] = useState({});
   const [paymentMethod, setPaymentMethod] = useState('razorpay');
+  const [settings, setSettings] = useState({ razorpay_enabled: true });
   const [shippingAddress, setShippingAddress] = useState({
     fullName: '',
     address: '',
@@ -29,8 +30,21 @@ export default function Checkout() {
 
   useEffect(() => {
     fetchCart();
+    fetchSettings();
     loadRazorpayScript();
   }, []);
+
+  const fetchSettings = async () => {
+    try {
+      const response = await axios.get(`${API}/settings`);
+      setSettings(response.data);
+      if (!response.data.razorpay_enabled) {
+        setPaymentMethod('cod');
+      }
+    } catch (error) {
+      console.error('Failed to fetch settings:', error);
+    }
+  };
 
   const loadRazorpayScript = () => {
     return new Promise((resolve) => {
@@ -70,7 +84,7 @@ export default function Checkout() {
     return subtotal + shipping;
   };
 
-  const handleRazorpayPayment = async (orderId, amount) => {
+  const handleRazorpayPayment = async (razorpayOrderId, backendOrderId, amount) => {
     const token = localStorage.getItem('token');
     const user = JSON.parse(localStorage.getItem('user'));
 
@@ -80,16 +94,13 @@ export default function Checkout() {
       currency: 'INR',
       name: 'Ved3dCreations',
       description: '3D Printed Products',
-      order_id: orderId,
+      order_id: razorpayOrderId,
       handler: async function (response) {
         try {
-          await axios.post(
-            `${API}/orders`,
+          await axios.put(
+            `${API}/orders/${backendOrderId}/payment`,
             {
-              items: cart.items,
-              total_amount: amount,
-              shipping_address: shippingAddress,
-              payment_method: 'razorpay',
+              payment_status: 'paid',
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_order_id: response.razorpay_order_id
             },
@@ -98,7 +109,23 @@ export default function Checkout() {
           toast.success('Order placed successfully!');
           navigate('/orders');
         } catch (error) {
-          toast.error('Failed to create order');
+          toast.error('Payment recorded but failed to update status');
+          navigate('/orders');
+        }
+      },
+      modal: {
+        ondismiss: async function() {
+          try {
+            await axios.put(
+              `${API}/orders/${backendOrderId}/payment`,
+              { payment_status: 'payment failed' },
+              { headers: { Authorization: `Bearer ${token}` } }
+            );
+          } catch (error) {
+            console.error('Failed to update payment status to failed');
+          }
+          setProcessing(false);
+          toast.error('Payment cancelled');
         }
       },
       prefill: {
@@ -112,6 +139,18 @@ export default function Checkout() {
     };
 
     const paymentObject = new window.Razorpay(options);
+    paymentObject.on('payment.failed', async function (response) {
+      try {
+        await axios.put(
+          `${API}/orders/${backendOrderId}/payment`,
+          { payment_status: 'payment failed' },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+      } catch (error) {
+        console.error('Failed to update payment status to failed');
+      }
+      toast.error('Payment failed');
+    });
     paymentObject.open();
   };
 
@@ -128,30 +167,33 @@ export default function Checkout() {
     const totalAmount = calculateTotal();
 
     try {
+      // Create backend order first (pending for Razorpay, Cash on Delivery for COD)
+      const backendOrderResponse = await axios.post(
+        `${API}/orders`,
+        {
+          items: cart.items,
+          total_amount: totalAmount,
+          shipping_address: shippingAddress,
+          payment_method: paymentMethod
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      const backendOrderId = backendOrderResponse.data.id;
+
       if (paymentMethod === 'razorpay') {
-        const orderResponse = await axios.post(
+        const razorpayOrderResponse = await axios.post(
           `${API}/orders/create-razorpay-order`,
           { amount: totalAmount },
           { headers: { Authorization: `Bearer ${token}` } }
         );
-        await handleRazorpayPayment(orderResponse.data.id, totalAmount);
+        await handleRazorpayPayment(razorpayOrderResponse.data.id, backendOrderId, totalAmount);
       } else {
-        await axios.post(
-          `${API}/orders`,
-          {
-            items: cart.items,
-            total_amount: totalAmount,
-            shipping_address: shippingAddress,
-            payment_method: 'cod'
-          },
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
         toast.success('Order placed successfully!');
         navigate('/orders');
       }
     } catch (error) {
       toast.error('Failed to place order');
-    } finally {
       setProcessing(false);
     }
   };
@@ -248,16 +290,18 @@ export default function Checkout() {
                   <h2 className="text-2xl font-semibold mb-6">Payment Method</h2>
                   
                   <RadioGroup value={paymentMethod} onValueChange={setPaymentMethod}>
-                    <div className="flex items-center space-x-3 p-4 rounded-lg border border-white/10 hover:border-primary/50 transition-colors duration-300" data-testid="razorpay-option">
-                      <RadioGroupItem value="razorpay" id="razorpay" />
-                      <Label htmlFor="razorpay" className="flex items-center gap-3 cursor-pointer flex-1">
-                        <CreditCard className="h-5 w-5 text-primary" />
-                        <div>
-                          <p className="font-medium">Online Payment (Razorpay)</p>
-                          <p className="text-sm text-muted-foreground">Pay securely with card, UPI, or netbanking</p>
-                        </div>
-                      </Label>
-                    </div>
+                    {settings.razorpay_enabled && (
+                      <div className="flex items-center space-x-3 p-4 rounded-lg border border-white/10 hover:border-primary/50 transition-colors duration-300" data-testid="razorpay-option">
+                        <RadioGroupItem value="razorpay" id="razorpay" />
+                        <Label htmlFor="razorpay" className="flex items-center gap-3 cursor-pointer flex-1">
+                          <CreditCard className="h-5 w-5 text-primary" />
+                          <div>
+                            <p className="font-medium">Online Payment (Razorpay)</p>
+                            <p className="text-sm text-muted-foreground">Pay securely with card, UPI, or netbanking</p>
+                          </div>
+                        </Label>
+                      </div>
+                    )}
                     
                     <div className="flex items-center space-x-3 p-4 rounded-lg border border-white/10 hover:border-primary/50 transition-colors duration-300" data-testid="cod-option">
                       <RadioGroupItem value="cod" id="cod" />

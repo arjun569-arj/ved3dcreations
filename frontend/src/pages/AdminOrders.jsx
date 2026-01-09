@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { ShoppingBag, Calendar, CreditCard, User, MapPin, Truck } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { ShoppingBag, Calendar, CreditCard, User, MapPin, Truck, ChevronRight, X, Package } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Button } from '../components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
 import { toast } from 'sonner';
 import axios from 'axios';
 
@@ -15,15 +16,19 @@ export default function AdminOrders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [trackingInfo, setTrackingInfo] = useState({});
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
 
   useEffect(() => {
     fetchOrders();
-  }, []);
+  }, [statusFilter]);
 
   const fetchOrders = async () => {
     const token = localStorage.getItem('token');
     try {
       const response = await axios.get(`${API}/admin/orders`, {
+        params: { status: statusFilter },
         headers: { Authorization: `Bearer ${token}` }
       });
       setOrders(response.data);
@@ -66,6 +71,9 @@ export default function AdminOrders() {
       );
       toast.success('Order status updated successfully');
       fetchOrders();
+      if (selectedOrder && selectedOrder.id === orderId) {
+        setSelectedOrder({ ...selectedOrder, order_status: newStatus, ...updateData });
+      }
     } catch (error) {
       toast.error('Failed to update order status');
     }
@@ -99,6 +107,11 @@ export default function AdminOrders() {
     }
   };
 
+  const openOrderDetails = (order) => {
+    setSelectedOrder(order);
+    setIsDetailsOpen(true);
+  };
+
   const getStatusColor = (status) => {
     const colors = {
       placed: 'bg-blue-500/10 text-blue-500',
@@ -111,7 +124,7 @@ export default function AdminOrders() {
     return colors[status] || 'bg-primary/10 text-primary';
   };
 
-  if (loading) {
+  if (loading && orders.length === 0) {
     return (
       <div className="min-h-screen flex items-center justify-center pt-20" data-testid="loading">
         <div className="text-center">
@@ -130,171 +143,96 @@ export default function AdminOrders() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
         >
-          <h1 className="text-4xl md:text-5xl font-semibold tracking-tight mb-4" data-testid="orders-title">All Orders</h1>
-          <p className="text-muted-foreground mb-12">Manage customer orders</p>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-12">
+            <div>
+              <h1 className="text-4xl md:text-5xl font-semibold tracking-tight mb-2" data-testid="orders-title">Orders</h1>
+              <p className="text-muted-foreground">Manage customer orders and shipments</p>
+            </div>
+
+            <div className="flex items-center gap-4">
+              <div className="flex flex-col gap-1.5 min-w-[200px]">
+                <Label htmlFor="status-filter" className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Filter by Status</Label>
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                  <SelectTrigger id="status-filter" className="glass-morphic border-white/10 h-11">
+                    <SelectValue placeholder="All Statuses" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Statuses</SelectItem>
+                    <SelectItem value="placed">Placed</SelectItem>
+                    <SelectItem value="confirmed">Confirmed</SelectItem>
+                    <SelectItem value="packed">Packed</SelectItem>
+                    <SelectItem value="shipped">Shipped</SelectItem>
+                    <SelectItem value="delivered">Delivered</SelectItem>
+                    <SelectItem value="cancelled">Cancelled</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
 
           {orders.length > 0 ? (
-            <div className="space-y-6">
+            <div className="grid gap-6">
               {orders.map((order, index) => (
                 <motion.div
                   key={order.id}
                   initial={{ opacity: 0, y: 30 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.4, delay: index * 0.1 }}
-                  className="glass-morphic rounded-2xl p-6"
+                  transition={{ duration: 0.4, delay: index * 0.05 }}
+                  className="glass-morphic rounded-2xl overflow-hidden hover:border-primary/30 transition-all duration-300 cursor-pointer group"
+                  onClick={() => openOrderDetails(order)}
                   data-testid={`order-${order.id}`}
                 >
-                  <div className="grid md:grid-cols-3 gap-6">
-                    <div className="space-y-4">
-                      <div className="flex items-center gap-3">
-                        <ShoppingBag className="h-5 w-5 text-primary" />
-                        <div>
-                          <p className="text-sm text-muted-foreground">Order ID</p>
-                          <p className="font-mono text-sm" data-testid={`order-id-${order.id}`}>{order.id.slice(0, 12).toUpperCase()}</p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <User className="h-5 w-5 text-primary" />
-                        <div>
-                          <p className="text-sm text-muted-foreground">Customer</p>
-                          <p className="text-sm" data-testid={`customer-name-${order.id}`}>{order.shipping_address.fullName}</p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <Calendar className="h-5 w-5 text-primary" />
-                        <div>
-                          <p className="text-sm text-muted-foreground">Order Date</p>
-                          <p className="text-sm" data-testid={`order-date-${order.id}`}>
-                            {new Date(order.created_at).toLocaleDateString('en-IN', {
-                              year: 'numeric',
-                              month: 'short',
-                              day: 'numeric'
-                            })}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-4">
-                      <div className="flex items-center gap-3">
-                        <CreditCard className="h-5 w-5 text-primary" />
-                        <div>
-                          <p className="text-sm text-muted-foreground">Payment</p>
-                          <p className="text-sm capitalize" data-testid={`payment-method-${order.id}`}>
-                            {order.payment_method === 'cod' ? 'Cash on Delivery' : 'Online'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div>
-                        <p className="text-sm text-muted-foreground mb-2">Order Status</p>
-                        <Select 
-                          value={order.order_status} 
-                          onValueChange={(value) => handleStatusUpdate(order.id, value)}
-                        >
-                          <SelectTrigger className={`w-full ${getStatusColor(order.order_status)}`} data-testid={`order-status-select-${order.id}`}>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="placed">Placed</SelectItem>
-                            <SelectItem value="confirmed">Confirmed</SelectItem>
-                            <SelectItem value="packed">Packed</SelectItem>
-                            <SelectItem value="shipped">Shipped</SelectItem>
-                            <SelectItem value="delivered">Delivered</SelectItem>
-                            <SelectItem value="cancelled">Cancelled</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-
-                      {(order.order_status === 'shipped' || order.order_status === 'delivered') && (
-                        <div className="space-y-3 pt-3 border-t border-white/10">
-                          <div className="flex items-center gap-2 text-primary">
-                            <Truck className="h-4 w-4" />
-                            <p className="text-sm font-semibold">Tracking Information</p>
+                  <div className="p-6">
+                    <div className="flex flex-col lg:flex-row justify-between gap-6">
+                      <div className="flex-1 space-y-4">
+                        <div className="flex items-center gap-4">
+                          <div className="bg-primary/10 p-2.5 rounded-xl">
+                            <ShoppingBag className="h-5 w-5 text-primary" />
                           </div>
-                          
-                          <div className="space-y-2">
-                            <Label htmlFor={`courier-${order.id}`} className="text-xs">Courier Service</Label>
-                            <Select 
-                              value={trackingInfo[order.id]?.courier_service || ''} 
-                              onValueChange={(value) => updateTrackingInfo(order.id, 'courier_service', value)}
-                            >
-                              <SelectTrigger className="bg-white/5 border-white/10 h-9" data-testid={`courier-select-${order.id}`}>
-                                <SelectValue placeholder="Select courier" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="bluedart">Blue Dart</SelectItem>
-                                <SelectItem value="delhivery">Delhivery</SelectItem>
-                                <SelectItem value="dtdc">DTDC</SelectItem>
-                                <SelectItem value="ecom">Ecom Express</SelectItem>
-                                <SelectItem value="fedex">FedEx</SelectItem>
-                                <SelectItem value="indiapost">India Post</SelectItem>
-                                <SelectItem value="professional">Professional Couriers</SelectItem>
-                                <SelectItem value="shadowfax">Shadowfax</SelectItem>
-                                <SelectItem value="xpressbees">Xpressbees</SelectItem>
-                              </SelectContent>
-                            </Select>
+                          <div>
+                            <p className="text-sm text-muted-foreground mb-0.5">Order ID</p>
+                            <p className="font-mono text-sm font-medium">#{order.id.slice(0, 12).toUpperCase()}</p>
+                          </div>
+                          <span className={`ml-4 px-3 py-1 rounded-full font-semibold text-xs uppercase tracking-wider ${getStatusColor(order.order_status)}`}>
+                            {order.order_status}
+                          </span>
+                        </div>
+
+                        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 pt-2">
+                          <div className="flex items-center gap-3">
+                            <User className="h-4 w-4 text-muted-foreground" />
+                            <div className="text-sm">
+                              <p className="text-muted-foreground text-xs">Customer</p>
+                              <p className="font-medium">{order.shipping_address.fullName}</p>
+                            </div>
                           </div>
 
-                          <div className="space-y-2">
-                            <Label htmlFor={`tracking-${order.id}`} className="text-xs">Tracking Number</Label>
-                            <Input
-                              id={`tracking-${order.id}`}
-                              value={trackingInfo[order.id]?.tracking_number || ''}
-                              onChange={(e) => updateTrackingInfo(order.id, 'tracking_number', e.target.value)}
-                              placeholder="Enter tracking number"
-                              className="bg-white/5 border-white/10 h-9"
-                              data-testid={`tracking-input-${order.id}`}
-                            />
+                          <div className="flex items-center gap-3">
+                            <Calendar className="h-4 w-4 text-muted-foreground" />
+                            <div className="text-sm">
+                              <p className="text-muted-foreground text-xs">Placed on</p>
+                              <p className="font-medium">
+                                {new Date(order.created_at).toLocaleDateString('en-IN', {
+                                  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+                                })}
+                              </p>
+                            </div>
                           </div>
 
-                          <Button
-                            onClick={() => saveTrackingInfo(order.id)}
-                            size="sm"
-                            className="w-full rounded-full bg-primary hover:bg-primary/90 mt-2"
-                            data-testid={`save-tracking-${order.id}`}
-                          >
-                            Save Tracking Info
-                          </Button>
-                        </div>
-                      )}
-
-                      <div>
-                        <p className="text-sm text-muted-foreground mb-2">Payment Status</p>
-                        <span className={`inline-flex px-3 py-1 rounded-full font-semibold text-sm ${
-                          order.payment_status === 'paid' 
-                            ? 'bg-accent/10 text-accent' 
-                            : 'bg-yellow-500/10 text-yellow-500'
-                        }`} data-testid={`payment-status-${order.id}`}>
-                          {order.payment_status.toUpperCase()}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="space-y-4">
-                      <div className="flex items-start gap-3">
-                        <MapPin className="h-5 w-5 text-primary mt-1" />
-                        <div>
-                          <p className="text-sm text-muted-foreground mb-1">Shipping Address</p>
-                          <div className="text-sm" data-testid={`shipping-address-${order.id}`}>
-                            <p>{order.shipping_address.address}</p>
-                            <p>{order.shipping_address.city}, {order.shipping_address.state}</p>
-                            <p>{order.shipping_address.pincode}</p>
-                            <p className="mt-1">Ph: {order.shipping_address.phone}</p>
+                          <div className="flex items-center gap-3">
+                            <CreditCard className="h-4 w-4 text-muted-foreground" />
+                            <div className="text-sm">
+                              <p className="text-muted-foreground text-xs">Amount</p>
+                              <p className="font-medium text-primary">₹{order.total_amount.toFixed(2)}</p>
+                            </div>
                           </div>
                         </div>
                       </div>
 
-                      <div>
-                        <p className="text-sm text-muted-foreground mb-1">Items</p>
-                        <p className="text-sm" data-testid={`items-count-${order.id}`}>{order.items.length} item(s)</p>
-                      </div>
-
-                      <div>
-                        <p className="text-sm text-muted-foreground mb-1">Total Amount</p>
-                        <p className="text-2xl font-bold text-primary" data-testid={`order-total-${order.id}`}>₹{order.total_amount.toFixed(2)}</p>
+                      <div className="flex items-center justify-end">
+                        <div className="h-10 w-10 rounded-full bg-white/5 flex items-center justify-center group-hover:bg-primary/20 transition-colors">
+                          <ChevronRight className="h-5 w-5 text-muted-foreground group-hover:text-primary transition-colors" />
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -302,12 +240,186 @@ export default function AdminOrders() {
               ))}
             </div>
           ) : (
-            <div className="text-center py-20" data-testid="no-orders">
-              <ShoppingBag className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
-              <p className="text-xl text-muted-foreground">No orders yet</p>
+            <div className="text-center py-32 glass-morphic rounded-3xl" data-testid="no-orders">
+              <div className="bg-white/5 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6">
+                <ShoppingBag className="h-10 w-10 text-muted-foreground" />
+              </div>
+              <p className="text-xl text-muted-foreground font-medium">No orders found</p>
+              <p className="text-sm text-muted-foreground/60 mt-1">Try changing your filters</p>
             </div>
           )}
         </motion.div>
+
+        {/* Order Details Dialog */}
+        <Dialog open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
+          <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto glass-morphic border-white/10 p-0 sm:rounded-3xl">
+            {selectedOrder && (
+              <div className="relative">
+                <div className="p-8 space-y-8">
+                  <DialogHeader className="flex flex-col sm:flex-row justify-between items-start gap-4 border-b border-white/10 pb-8 space-y-0">
+                    <div>
+                      <DialogTitle className="text-3xl font-bold tracking-tight mb-2">Order Details</DialogTitle>
+                      <DialogDescription className="text-muted-foreground font-mono">#{selectedOrder.id.toUpperCase()}</DialogDescription>
+                    </div>
+                    <div className="flex flex-col items-end gap-2">
+                      <p className="text-sm text-muted-foreground">Order Status</p>
+                      <Select 
+                        value={selectedOrder.order_status} 
+                        onValueChange={(value) => handleStatusUpdate(selectedOrder.id, value)}
+                      >
+                        <SelectTrigger className={`w-40 h-10 font-semibold ${getStatusColor(selectedOrder.order_status)}`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="placed">Placed</SelectItem>
+                          <SelectItem value="confirmed">Confirmed</SelectItem>
+                          <SelectItem value="packed">Packed</SelectItem>
+                          <SelectItem value="shipped">Shipped</SelectItem>
+                          <SelectItem value="delivered">Delivered</SelectItem>
+                          <SelectItem value="cancelled">Cancelled</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </DialogHeader>
+
+                  <div className="grid md:grid-cols-2 gap-8">
+                    <div className="space-y-6">
+                      <div className="glass-morphic rounded-2xl p-6 border-white/5">
+                        <div className="flex items-center gap-3 mb-4">
+                          <User className="h-5 w-5 text-primary" />
+                          <h3 className="font-semibold">Customer Information</h3>
+                        </div>
+                        <div className="space-y-2 text-sm">
+                          <p><span className="text-muted-foreground">Name:</span> {selectedOrder.shipping_address.fullName}</p>
+                          <p><span className="text-muted-foreground">Phone:</span> {selectedOrder.shipping_address.phone}</p>
+                          <p><span className="text-muted-foreground">Email:</span> {selectedOrder.user_email || 'N/A'}</p>
+                        </div>
+                      </div>
+
+                      <div className="glass-morphic rounded-2xl p-6 border-white/5">
+                        <div className="flex items-center gap-3 mb-4">
+                          <MapPin className="h-5 w-5 text-primary" />
+                          <h3 className="font-semibold">Shipping Address</h3>
+                        </div>
+                        <div className="text-sm space-y-1">
+                          <p className="font-medium">{selectedOrder.shipping_address.fullName}</p>
+                          <p>{selectedOrder.shipping_address.address}</p>
+                          <p>{selectedOrder.shipping_address.city}, {selectedOrder.shipping_address.state} - {selectedOrder.shipping_address.pincode}</p>
+                        </div>
+                      </div>
+
+                      <div className="glass-morphic rounded-2xl p-6 border-white/5">
+                        <div className="flex items-center gap-3 mb-4">
+                          <CreditCard className="h-5 w-5 text-primary" />
+                          <h3 className="font-semibold">Payment Details</h3>
+                        </div>
+                        <div className="space-y-3 text-sm">
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground">Method:</span>
+                            <span className="capitalize">{selectedOrder.payment_method === 'cod' ? 'Cash on Delivery' : 'Online'}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground">Status:</span>
+                            <span className={`font-semibold ${
+                              selectedOrder.payment_status === 'paid' ? 'text-accent' : 'text-yellow-500'
+                            }`}>{selectedOrder.payment_status.toUpperCase()}</span>
+                          </div>
+                          {selectedOrder.razorpay_payment_id && (
+                            <div className="flex justify-between">
+                              <span className="text-muted-foreground">Payment ID:</span>
+                              <span className="font-mono text-xs">{selectedOrder.razorpay_payment_id}</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-6">
+                      <div className="glass-morphic rounded-2xl p-6 border-white/5">
+                        <div className="flex items-center gap-3 mb-6">
+                          <Package className="h-5 w-5 text-primary" />
+                          <h3 className="font-semibold">Order Items</h3>
+                        </div>
+                        <div className="space-y-4">
+                          {selectedOrder.items.map((item, idx) => (
+                            <div key={idx} className="flex gap-4 items-center">
+                              <div className="h-16 w-16 rounded-xl bg-white/5 flex-shrink-0 overflow-hidden border border-white/10">
+                                {item.product_image ? (
+                                  <img src={item.product_image} alt={item.product_name} className="h-full w-full object-cover" />
+                                ) : (
+                                  <div className="h-full w-full flex items-center justify-center">
+                                    <ShoppingBag className="h-6 w-6 text-muted-foreground/40" />
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="font-medium text-sm truncate">{item.product_name || 'Loading...'}</p>
+                                <p className="text-xs text-muted-foreground mt-0.5">Quantity: {item.quantity}</p>
+                              </div>
+                              <p className="font-semibold text-sm">₹{(item.product_price * item.quantity).toFixed(2)}</p>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="border-t border-white/10 mt-6 pt-6 flex justify-between items-center">
+                          <p className="font-semibold">Total Amount</p>
+                          <p className="text-2xl font-bold text-primary">₹{selectedOrder.total_amount.toFixed(2)}</p>
+                        </div>
+                      </div>
+
+                      {(selectedOrder.order_status === 'shipped' || selectedOrder.order_status === 'delivered') && (
+                        <div className="glass-morphic rounded-2xl p-6 border-white/5 space-y-4">
+                          <div className="flex items-center gap-3">
+                            <Truck className="h-5 w-5 text-primary" />
+                            <h3 className="font-semibold">Tracking Information</h3>
+                          </div>
+                          <div className="space-y-4">
+                            <div className="space-y-2">
+                              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Courier Service</Label>
+                              <Select 
+                                value={trackingInfo[selectedOrder.id]?.courier_service || ''} 
+                                onValueChange={(value) => updateTrackingInfo(selectedOrder.id, 'courier_service', value)}
+                              >
+                                <SelectTrigger className="bg-white/5 border-white/10">
+                                  <SelectValue placeholder="Select courier" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="bluedart">Blue Dart</SelectItem>
+                                  <SelectItem value="delhivery">Delhivery</SelectItem>
+                                  <SelectItem value="dtdc">DTDC</SelectItem>
+                                  <SelectItem value="ecom">Ecom Express</SelectItem>
+                                  <SelectItem value="fedex">FedEx</SelectItem>
+                                  <SelectItem value="indiapost">India Post</SelectItem>
+                                  <SelectItem value="professional">Professional Couriers</SelectItem>
+                                  <SelectItem value="shadowfax">Shadowfax</SelectItem>
+                                  <SelectItem value="xpressbees">Xpressbees</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                            <div className="space-y-2">
+                              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Tracking Number</Label>
+                              <Input
+                                value={trackingInfo[selectedOrder.id]?.tracking_number || ''}
+                                onChange={(e) => updateTrackingInfo(selectedOrder.id, 'tracking_number', e.target.value)}
+                                placeholder="Enter tracking number"
+                                className="bg-white/5 border-white/10"
+                              />
+                            </div>
+                            <Button
+                              onClick={() => saveTrackingInfo(selectedOrder.id)}
+                              className="w-full rounded-full bg-primary hover:bg-primary/90"
+                            >
+                              Update Tracking
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

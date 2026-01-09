@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ShoppingCart, Play, Package, Check } from 'lucide-react';
+import { ShoppingCart, Play, Package, Check, Star, User } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { toast } from 'sonner';
 import axios from 'axios';
@@ -19,12 +19,14 @@ export default function ProductDetail({ setCartCount }) {
   const { id } = useParams();
   const navigate = useNavigate();
   const [product, setProduct] = useState(null);
+  const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState(0);
   const [addingToCart, setAddingToCart] = useState(false);
 
   useEffect(() => {
     fetchProduct();
+    fetchReviews();
   }, [id]);
 
   const fetchProduct = async () => {
@@ -36,6 +38,15 @@ export default function ProductDetail({ setCartCount }) {
       navigate('/products');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchReviews = async () => {
+    try {
+      const response = await axios.get(`${API}/products/${id}/reviews`);
+      setReviews(response.data);
+    } catch (error) {
+      console.error('Failed to fetch reviews:', error);
     }
   };
 
@@ -182,10 +193,30 @@ export default function ProductDetail({ setCartCount }) {
 
           <div className="space-y-6">
             <div>
-              <h1 className="text-4xl md:text-5xl font-semibold tracking-tight mb-4" data-testid="product-name">
+              <h1 className="text-4xl md:text-5xl font-semibold tracking-tight mb-2" data-testid="product-name">
                 {product.name}
               </h1>
-              <p className="text-3xl font-bold text-primary" data-testid="product-price">₹{product.price.toFixed(2)}</p>
+              
+              <div className="flex items-center gap-4 mb-4">
+                <div className="flex items-center gap-1 bg-yellow-500/10 text-yellow-500 px-3 py-1 rounded-full border border-yellow-500/20">
+                  <Star className="h-4 w-4 fill-yellow-500" />
+                  <span className="font-semibold">{product.average_rating?.toFixed(1) || '0.0'}</span>
+                </div>
+                <span className="text-sm text-muted-foreground">{product.review_count || 0} Reviews</span>
+              </div>
+
+              <div className="flex items-center gap-6 mb-4">
+                <p className="text-3xl font-bold text-primary" data-testid="product-price">₹{product.price.toFixed(2)}</p>
+                {product.tags && product.tags.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {product.tags.map(tag => (
+                      <span key={tag} className="text-xs uppercase tracking-wider bg-primary/10 text-primary px-3 py-1 rounded-full border border-primary/20">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="glass-morphic rounded-2xl p-6" data-testid="product-description">
@@ -225,6 +256,74 @@ export default function ProductDetail({ setCartCount }) {
               {addingToCart ? 'Adding...' : 'Add to Cart'}
             </Button>
           </div>
+        </motion.div>
+
+        {/* Reviews Section */}
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.2 }}
+          className="mt-20"
+        >
+          <div className="flex items-center justify-between mb-8">
+            <h2 className="text-3xl font-semibold">Customer Reviews</h2>
+            <div className="flex items-center gap-2">
+              <div className="flex gap-0.5">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <Star
+                    key={star}
+                    className={`h-5 w-5 ${
+                      star <= Math.round(product.average_rating || 0)
+                        ? 'fill-yellow-500 text-yellow-500'
+                        : 'text-muted-foreground'
+                    }`}
+                  />
+                ))}
+              </div>
+              <span className="font-semibold text-lg">{product.average_rating?.toFixed(1) || '0.0'} out of 5</span>
+            </div>
+          </div>
+
+          {reviews.length > 0 ? (
+            <div className="grid md:grid-cols-2 gap-6">
+              {reviews.map((review) => (
+                <div key={review.id} className="glass-morphic rounded-2xl p-6 border border-white/5">
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+                        <User className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="font-semibold">{review.user_name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {new Date(review.created_at).toLocaleDateString('en-IN', {
+                            year: 'numeric',
+                            month: 'short',
+                            day: 'numeric'
+                          })}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex gap-0.5">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Star
+                          key={star}
+                          className={`h-4 w-4 ${
+                            star <= review.rating ? 'fill-yellow-500 text-yellow-500' : 'text-muted-foreground'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <p className="text-muted-foreground leading-relaxed italic">"{review.comment}"</p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-12 glass-morphic rounded-2xl border border-white/5 border-dashed">
+              <p className="text-muted-foreground italic">No reviews yet. Be the first to review this product!</p>
+            </div>
+          )}
         </motion.div>
       </div>
     </div>

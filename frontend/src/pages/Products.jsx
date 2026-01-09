@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Filter, Package } from 'lucide-react';
+import { Filter, Package, Search, Star } from 'lucide-react';
 import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import axios from 'axios';
 
@@ -19,6 +20,7 @@ export default function Products() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -28,11 +30,19 @@ export default function Products() {
     if (categoryParam) {
       setSelectedCategory(categoryParam);
     }
+    const searchParam = searchParams.get('search');
+    if (searchParam) {
+      setSearchQuery(searchParam);
+    }
   }, [searchParams]);
 
   useEffect(() => {
-    fetchProducts();
-  }, [selectedCategory]);
+    const delayDebounceFn = setTimeout(() => {
+      fetchProducts();
+    }, 300);
+
+    return () => clearTimeout(delayDebounceFn);
+  }, [selectedCategory, searchQuery]);
 
   const fetchCategories = async () => {
     try {
@@ -45,7 +55,13 @@ export default function Products() {
 
   const fetchProducts = async () => {
     try {
-      const url = selectedCategory === 'all' ? `${API}/products` : `${API}/products?category_id=${selectedCategory}`;
+      let url = `${API}/products?`;
+      if (selectedCategory !== 'all') {
+        url += `category_id=${selectedCategory}&`;
+      }
+      if (searchQuery) {
+        url += `search=${encodeURIComponent(searchQuery)}&`;
+      }
       const response = await axios.get(url);
       setProducts(response.data);
     } catch (error) {
@@ -66,19 +82,33 @@ export default function Products() {
           <p className="text-base md:text-lg text-muted-foreground">Browse our curated selection of 3D printed masterpieces</p>
         </motion.div>
 
-        <div className="flex items-center gap-4 mb-12" data-testid="filter-section">
-          <Filter className="h-5 w-5 text-muted-foreground" />
-          <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-            <SelectTrigger className="w-64 bg-white/5 border-white/10" data-testid="category-filter">
-              <SelectValue placeholder="Select category" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Categories</SelectItem>
-              {categories.map((cat) => (
-                <SelectItem key={cat.id} value={cat.id}>{cat.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="flex flex-col md:flex-row items-start md:items-center gap-6 mb-12" data-testid="filter-section">
+          <div className="flex items-center gap-4 w-full md:w-auto">
+            <Filter className="h-5 w-5 text-muted-foreground" />
+            <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+              <SelectTrigger className="w-full md:w-64 bg-white/5 border-white/10" data-testid="category-filter">
+                <SelectValue placeholder="Select category" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Categories</SelectItem>
+                {categories.map((cat) => (
+                  <SelectItem key={cat.id} value={cat.id}>{cat.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          
+          <div className="relative w-full md:w-96">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+            <Input
+              type="text"
+              placeholder="Search products or tags..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-10 bg-white/5 border-white/10 w-full"
+              data-testid="search-input"
+            />
+          </div>
         </div>
 
         {products.length > 0 ? (
@@ -108,10 +138,25 @@ export default function Products() {
                     )}
                   </div>
                   <div className="p-6 space-y-3">
-                    <h3 className="text-xl font-medium text-foreground group-hover:text-primary transition-colors duration-300">
-                      {product.name}
-                    </h3>
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xl font-medium text-foreground group-hover:text-primary transition-colors duration-300">
+                        {product.name}
+                      </h3>
+                      <div className="flex items-center gap-1 bg-yellow-500/10 text-yellow-500 px-2 py-0.5 rounded-full text-xs font-semibold border border-yellow-500/10">
+                        <Star className="h-3 w-3 fill-yellow-500" />
+                        {product.average_rating?.toFixed(1) || '0.0'}
+                      </div>
+                    </div>
                     <p className="text-sm text-muted-foreground line-clamp-2">{product.description}</p>
+                    {product.tags && product.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-2 py-1">
+                        {product.tags.map(tag => (
+                          <span key={tag} className="text-[10px] uppercase tracking-wider bg-primary/10 text-primary px-2 py-0.5 rounded-full">
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     <div className="flex items-center justify-between pt-2">
                       <span className="text-2xl font-semibold text-primary">₹{product.price.toFixed(2)}</span>
                       <Button 

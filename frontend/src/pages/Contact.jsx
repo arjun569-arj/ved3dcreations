@@ -101,7 +101,7 @@ export default function Contact() {
               </div>
 
               <div className="glass-morphic rounded-2xl p-8">
-                <h3 className="text-xl font-semibold mb-4">Why Choose Ved3dCreations?</h3>
+                <h3 className="text-xl font-semibold mb-4">Why Choose <span className="animate-gradient-text">Ved3dCreations</span>?</h3>
                 <ul className="space-y-3 text-muted-foreground">
                   <li className="flex items-start gap-2">
                     <CheckCircle className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />

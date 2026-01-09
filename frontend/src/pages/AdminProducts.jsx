@@ -27,7 +27,8 @@ export default function AdminProducts() {
     price: '',
     category_id: '',
     youtube_url: '',
-    imageUrls: ['']
+    imageUrls: [''],
+    tags: ''
   });
   const [categoryForm, setCategoryForm] = useState({ name: '', description: '' });
 
@@ -112,14 +113,15 @@ export default function AdminProducts() {
           price: parseFloat(formData.price),
           category_id: formData.category_id,
           youtube_url: formData.youtube_url,
-          images: formData.imageUrls.filter(url => url.trim() !== '')
+          images: formData.imageUrls.filter(url => url.trim() !== ''),
+          tags: formData.tags.split(',').map(tag => tag.trim()).filter(tag => tag !== '')
         },
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
       toast.success('Product added successfully!');
       setIsAddDialogOpen(false);
-      setFormData({ name: '', description: '', price: '', category_id: '', youtube_url: '', imageUrls: [''] });
+      setFormData({ name: '', description: '', price: '', category_id: '', youtube_url: '', imageUrls: [''], tags: '' });
       fetchProducts();
     } catch (error) {
       toast.error('Failed to add product');
@@ -139,7 +141,8 @@ export default function AdminProducts() {
           price: parseFloat(formData.price),
           category_id: formData.category_id,
           youtube_url: formData.youtube_url,
-          images: formData.imageUrls.filter(url => url.trim() !== '')
+          images: formData.imageUrls.filter(url => url.trim() !== ''),
+          tags: formData.tags.split(',').map(tag => tag.trim()).filter(tag => tag !== '')
         },
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -193,7 +196,8 @@ export default function AdminProducts() {
       price: product.price.toString(),
       category_id: product.category_id,
       youtube_url: product.youtube_url || '',
-      imageUrls: product.images || ['']
+      imageUrls: product.images || [''],
+      tags: (product.tags || []).join(', ')
     });
     setIsEditDialogOpen(true);
   };
@@ -339,6 +343,17 @@ export default function AdminProducts() {
                         className="bg-white/5 border-white/10"
                         placeholder="https://www.youtube.com/watch?v=..."
                         data-testid="product-youtube-input"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="tags">Tags (comma separated)</Label>
+                      <Input
+                        id="tags"
+                        value={formData.tags}
+                        onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
+                        className="bg-white/5 border-white/10"
+                        placeholder="3dprint, custom, art"
+                        data-testid="product-tags-input"
                       />
                     </div>
                     <div className="space-y-2">
@@ -494,6 +509,17 @@ export default function AdminProducts() {
                 onChange={(e) => setFormData({ ...formData, youtube_url: e.target.value })}
                 className="bg-white/5 border-white/10"
                 data-testid="edit-product-youtube-input"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-tags">Tags (comma separated)</Label>
+              <Input
+                id="edit-tags"
+                value={formData.tags}
+                onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
+                className="bg-white/5 border-white/10"
+                placeholder="3dprint, custom, art"
+                data-testid="edit-product-tags-input"
               />
             </div>
             <div className="space-y-2">

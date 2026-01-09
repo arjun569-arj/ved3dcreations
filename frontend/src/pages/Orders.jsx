@@ -1,16 +1,103 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Package, Calendar, CreditCard, MapPin, Truck, ExternalLink } from 'lucide-react';
+import { Package, Calendar, CreditCard, MapPin, Truck, ExternalLink, Star } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { toast } from 'sonner';
 import axios from 'axios';
+import { Link } from 'react-router-dom';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "../components/ui/dialog";
+import { Textarea } from "../components/ui/textarea";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
+function ReviewModal({ isOpen, onClose, productId, productName, onReviewSubmitted }) {
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!comment.trim()) {
+      toast.error('Please enter a comment');
+      return;
+    }
+
+    setSubmitting(true);
+    const token = localStorage.getItem('token');
+    try {
+      await axios.post(`${API}/products/${productId}/reviews`, {
+        rating,
+        comment
+      }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      toast.success('Review submitted successfully');
+      onReviewSubmitted();
+      onClose();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to submit review');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="sm:max-w-[425px] glass-morphic border-white/10">
+        <DialogHeader>
+          <DialogTitle className="text-2xl font-semibold">Rate & Review</DialogTitle>
+          <p className="text-muted-foreground">Share your experience with {productName}</p>
+        </DialogHeader>
+        <div className="py-6 space-y-6">
+          <div className="flex flex-col items-center gap-3">
+            <p className="text-sm font-medium">Your Rating</p>
+            <div className="flex gap-2">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  onClick={() => setRating(star)}
+                  className="transition-transform hover:scale-110"
+                >
+                  <Star
+                    className={`h-8 w-8 ${
+                      star <= rating ? 'fill-yellow-500 text-yellow-500' : 'text-muted-foreground'
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Your Review</p>
+            <Textarea
+              placeholder="Tell others what you think about this product..."
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              className="bg-white/5 border-white/10 min-h-[100px] resize-none focus:ring-primary"
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} className="rounded-full">Cancel</Button>
+          <Button onClick={handleSubmit} disabled={submitting} className="rounded-full bg-primary hover:bg-primary/90">
+            {submitting ? 'Submitting...' : 'Submit Review'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function Orders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [reviewModal, setReviewModal] = useState({ isOpen: false, productId: null, productName: '' });
 
   useEffect(() => {
     fetchOrders();
@@ -217,6 +304,10 @@ export default function Orders() {
                         <span className={`inline-flex px-4 py-2 rounded-full font-semibold text-sm ${
                           order.payment_status === 'paid' 
                             ? 'bg-accent/10 text-accent' 
+                            : order.payment_status === 'payment failed'
+                            ? 'bg-destructive/10 text-destructive'
+                            : order.payment_status === 'Cash on Delivery'
+                            ? 'bg-blue-500/10 text-blue-500'
                             : 'bg-yellow-500/10 text-yellow-500'
                         }`} data-testid={`payment-status-${order.id}`}>
                           {order.payment_status.toUpperCase()}
@@ -228,13 +319,43 @@ export default function Orders() {
                         <p className="text-3xl font-bold text-primary" data-testid={`order-total-${order.id}`}>₹{order.total_amount.toFixed(2)}</p>
                       </div>
 
-                      <div>
-                        <p className="text-sm text-muted-foreground mb-2">Items ({order.items.length})</p>
-                        <div className="space-y-1">
+                      <div className="pt-6 border-t border-white/10">
+                        <p className="text-sm font-semibold mb-4">Items ({order.items.length})</p>
+                        <div className="space-y-4">
                           {order.items.map((item, idx) => (
-                            <p key={idx} className="text-sm" data-testid={`order-item-${order.id}-${idx}`}>
-                              Product ID: {item.product_id.slice(0, 8)}... (Qty: {item.quantity})
-                            </p>
+                            <div key={idx} className="flex gap-4 items-center bg-white/5 p-3 rounded-xl border border-white/5">
+                              {item.product_image && (
+                                <img 
+                                  src={item.product_image} 
+                                  alt={item.product_name} 
+                                  className="w-16 h-16 object-cover rounded-lg"
+                                />
+                              )}
+                              <div className="flex-1 min-w-0">
+                                <Link 
+                                  to={`/products/${item.product_id}`}
+                                  className="text-sm font-medium hover:text-primary transition-colors block truncate"
+                                >
+                                  {item.product_name || `Product ${item.product_id.slice(0, 8)}`}
+                                </Link>
+                                <p className="text-xs text-muted-foreground">Qty: {item.quantity} • ₹{item.product_price?.toFixed(2) || '0.00'}</p>
+                              </div>
+                              {order.order_status === 'delivered' && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => setReviewModal({
+                                    isOpen: true,
+                                    productId: item.product_id,
+                                    productName: item.product_name || 'this product'
+                                  })}
+                                  className="rounded-full text-xs"
+                                >
+                                  <Star className="h-3 w-3 mr-1" />
+                                  Rate
+                                </Button>
+                              )}
+                            </div>
                           ))}
                         </div>
                       </div>
@@ -251,6 +372,14 @@ export default function Orders() {
           )}
         </motion.div>
       </div>
+
+      <ReviewModal
+        isOpen={reviewModal.isOpen}
+        onClose={() => setReviewModal({ ...reviewModal, isOpen: false })}
+        productId={reviewModal.productId}
+        productName={reviewModal.productName}
+        onReviewSubmitted={fetchOrders}
+      />
     </div>
   );
 }
