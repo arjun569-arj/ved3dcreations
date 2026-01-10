@@ -784,7 +784,7 @@ async def add_to_cart(item: CartItem, current_user: dict = Depends(get_current_u
         items = cart.get("items", [])
         found = False
         for i in items:
-            if i["product_id"] == item.product_id and i.get("color") == item.color and i.get("note") == item.note:
+            if i["product_id"] == item.product_id and (i.get("color") or None) == (item.color or None) and (i.get("note") or None) == (item.note or None):
                 i["quantity"] += item.quantity
                 found = True
                 break
@@ -808,7 +808,7 @@ async def update_cart_quantity(item: CartItem, current_user: dict = Depends(get_
     items = cart.get("items", [])
     found = False
     for i in items:
-        if i["product_id"] == item.product_id and i.get("color") == item.color and i.get("note") == item.note:
+        if i["product_id"] == item.product_id and (i.get("color") or None) == (item.color or None) and (i.get("note") or None) == (item.note or None):
             i["quantity"] = item.quantity
             found = True
             break
@@ -818,7 +818,7 @@ async def update_cart_quantity(item: CartItem, current_user: dict = Depends(get_
     
     # Remove item if quantity is 0 or less
     if item.quantity <= 0:
-        items = [i for i in items if not (i["product_id"] == item.product_id and i.get("color") == item.color and i.get("note") == item.note)]
+        items = [i for i in items if not (i["product_id"] == item.product_id and (i.get("color") or None) == (item.color or None) and (i.get("note") or None) == (item.note or None))]
 
     await db.carts.update_one(
         {"user_id": current_user["id"]},
@@ -837,7 +837,11 @@ async def get_cart(current_user: dict = Depends(get_current_user)):
 async def remove_from_cart(product_id: str, color: Optional[str] = None, note: Optional[str] = None, current_user: dict = Depends(get_current_user)):
     cart = await db.carts.find_one({"user_id": current_user["id"]}, {"_id": 0})
     if cart:
-        items = [i for i in cart.get("items", []) if not (i["product_id"] == product_id and i.get("color") == color and i.get("note") == note)]
+        items = [i for i in cart.get("items", []) if not (
+            i["product_id"] == product_id and 
+            (i.get("color") or None) == (color or None) and 
+            (i.get("note") or None) == (note or None)
+        )]
         await db.carts.update_one(
             {"user_id": current_user["id"]},
             {"$set": {"items": items}}
