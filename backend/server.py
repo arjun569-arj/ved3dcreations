@@ -1,19 +1,24 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, status, UploadFile, File
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, status, UploadFile, File, Request, BackgroundTasks
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
+import time
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict, EmailStr
-from typing import List, Optional
+from typing import List, Optional, Dict
 import uuid
 from datetime import datetime, timezone, timedelta
 import jwt
 from passlib.context import CryptContext
 import razorpay
 import base64
+import re
+import asyncio
 from io import BytesIO
 from PIL import Image
 import aiosmtplib
@@ -55,8 +60,45 @@ else:
     client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ.get('DB_NAME', 'test_database')]
 
+# Simple in-memory rate limiting
+class RateLimitMiddleware(BaseHTTPMiddleware):
+    def __init__(self, app, max_requests: int = 5, window_seconds: int = 60):
+        super().__init__(app)
+        self.max_requests = max_requests
+        self.window_seconds = window_seconds
+        self.requests: Dict[str, List[float]] = {}
+
+    async def dispatch(self, request: Request, call_next):
+        # Only rate limit auth and sensitive endpoints
+        path = request.url.path
+        if any(p in path for p in ["/api/auth/login", "/api/auth/register", "/api/auth/forgot-password", "/api/upload"]):
+            client_ip = request.client.host
+            now = time.time()
+            
+            if client_ip not in self.requests:
+                self.requests[client_ip] = []
+            
+            # Clean old requests
+            self.requests[client_ip] = [req_time for req_time in self.requests[client_ip] if now - req_time < self.window_seconds]
+            
+            if len(self.requests[client_ip]) >= self.max_requests:
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Too many requests. Please try again later."}
+                )
+            
+            self.requests[client_ip].append(now)
+            
+        return await call_next(request)
+
 app = FastAPI()
+app.add_middleware(RateLimitMiddleware, max_requests=10, window_seconds=60)
 api_router = APIRouter(prefix="/api")
+
+@app.on_event("startup")
+async def startup_event():
+    # Start the background task for cleanup
+    asyncio.create_task(cleanup_pending_orders())
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 security = HTTPBearer()
@@ -92,6 +134,70 @@ async def send_email(to_email: str, subject: str, html_content: str):
         logger.error(f"Failed to send email to {to_email}: {str(e)}")
         return False
 
+async def cleanup_pending_orders():
+    """Background task to mark stale pending orders as failed"""
+    while True:
+        try:
+            # Look for orders that are 'pending', payment_method 'razorpay' 
+            # and older than 30 minutes
+            time_threshold = datetime.now(timezone.utc) - timedelta(minutes=30)
+            
+            cursor = db.orders.find({
+                "payment_status": "pending",
+                "payment_method": "razorpay",
+                "created_at": {"$lt": time_threshold.isoformat()}
+            })
+            
+            async for order in cursor:
+                logger.info(f"Marking stale order {order['id']} as payment failed")
+                await db.orders.update_one(
+                    {"id": order["id"]},
+                    {"$set": {"payment_status": "payment failed"}}
+                )
+                
+                # Try to send failure email
+                try:
+                    user = await db.users.find_one({"id": order["user_id"]})
+                    if user and user.get("email"):
+                        failure_html = f"""
+                        <html>
+                        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+                            <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+                                <h2 style="color: #ef4444;">Payment Failed ❌</h2>
+                                <p>Hi {user.get('name', 'Customer')},</p>
+                                <p>We noticed that your payment for order #{order['id'][:8].upper()} was not completed.</p>
+                                
+                                <div style="background-color: #fef2f2; padding: 20px; border-radius: 10px; margin: 20px 0; border-left: 4px solid #ef4444;">
+                                    <p><strong>Order ID:</strong> {order['id'][:8].upper()}</p>
+                                    <p><strong>Amount:</strong> ₹{order['total_amount']:.2f}</p>
+                                    <p><strong>Status:</strong> Automatically marked as failed due to inactivity.</p>
+                                </div>
+                                
+                                <p>You can try placing your order again from your cart or contact us if you face any issues.</p>
+                                
+                                <p style="margin-top: 30px;">
+                                    <a href="https://ved3dcreations.com/cart" style="background-color: #8b5cf6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px;">Go to Cart</a>
+                                </p>
+                                
+                                <p style="margin-top: 30px; color: #666; font-size: 14px;">
+                                    Need help? Contact us:<br>
+                                    📧 ved3dcreations@gmail.com<br>
+                                    📞 8553552031 / 9148452031
+                                </p>
+                            </div>
+                        </body>
+                        </html>
+                        """
+                        await send_email(user["email"], f"Payment Status Update - Ved3dCreations #{order['id'][:8].upper()}", failure_html)
+                except Exception as e:
+                    logger.error(f"Failed to send cleanup failure email: {str(e)}")
+
+        except Exception as e:
+            logger.error(f"Error in cleanup_pending_orders task: {str(e)}")
+        
+        # Run every 15 minutes
+        await asyncio.sleep(15 * 60)
+
 class UserRegister(BaseModel):
     email: EmailStr
     password: str
@@ -100,6 +206,10 @@ class UserRegister(BaseModel):
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+
+class AdminChangePassword(BaseModel):
+    current_password: str
+    new_password: str
 
 class User(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -112,12 +222,19 @@ class User(BaseModel):
 class CategoryCreate(BaseModel):
     name: str
     description: Optional[str] = None
+    image: Optional[str] = None
+
+class CategoryUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    image: Optional[str] = None
 
 class Category(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
     description: Optional[str] = None
+    image: Optional[str] = None
     slug: str
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -129,6 +246,7 @@ class ProductCreate(BaseModel):
     images: Optional[List[str]] = None
     youtube_url: Optional[str] = None
     tags: Optional[List[str]] = None
+    colors: Optional[List[str]] = None
 
 class Product(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -140,6 +258,7 @@ class Product(BaseModel):
     images: List[str] = []
     youtube_url: Optional[str] = None
     tags: List[str] = []
+    colors: List[str] = []
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     average_rating: float = 0.0
     review_count: int = 0
@@ -147,6 +266,8 @@ class Product(BaseModel):
 class CartItem(BaseModel):
     product_id: str
     quantity: int
+    color: Optional[str] = None
+    note: Optional[str] = None
 
 class Cart(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -175,6 +296,7 @@ class Order(BaseModel):
     order_status: str = "placed"
     tracking_number: Optional[str] = None
     courier_service: Optional[str] = None
+    delivery_timeframe: Optional[str] = None
     razorpay_payment_id: Optional[str] = None
     razorpay_order_id: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -287,11 +409,14 @@ async def attach_ratings_to_products(products: List[dict]):
 async def get_settings():
     settings = await db.settings.find_one({}, {"_id": 0})
     if not settings:
-        return {
+        settings = {
             "razorpay_enabled": True,
             "announcement_message": "",
             "announcement_enabled": False
         }
+    
+    # Add public Razorpay Key ID
+    settings["razorpay_key_id"] = RAZORPAY_KEY_ID
     return settings
 
 @api_router.post("/auth/register")
@@ -414,6 +539,7 @@ async def create_category(category_data: CategoryCreate):
     category = Category(
         name=category_data.name,
         description=category_data.description,
+        image=category_data.image,
         slug=category_data.name.lower().replace(" ", "-")
     )
     
@@ -431,8 +557,74 @@ async def get_categories():
             cat["created_at"] = datetime.fromisoformat(cat["created_at"])
     return categories
 
+@api_router.patch("/categories/{category_id}", dependencies=[Depends(get_admin_user)])
+async def update_category(category_id: str, category_data: CategoryUpdate):
+    update_data = {k: v for k, v in category_data.model_dump().items() if v is not None}
+    
+    if "name" in update_data:
+        update_data["slug"] = update_data["name"].lower().replace(" ", "-")
+        
+    result = await db.categories.update_one({"id": category_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Category not found")
+    
+    updated_category = await db.categories.find_one({"id": category_id}, {"_id": 0})
+    if isinstance(updated_category.get("created_at"), str):
+        updated_category["created_at"] = datetime.fromisoformat(updated_category["created_at"])
+    return updated_category
+
+@api_router.delete("/categories/{category_id}", dependencies=[Depends(get_admin_user)])
+async def delete_category(category_id: str):
+    # Check if any products are using this category
+    product_count = await db.products.count_documents({"category_id": category_id})
+    if product_count > 0:
+        raise HTTPException(status_code=400, detail="Cannot delete category with associated products")
+        
+    result = await db.categories.delete_one({"id": category_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Category not found")
+    return {"message": "Category deleted successfully"}
+
+async def notify_subscribers(product: Product):
+    """Background task to notify subscribers about a new product"""
+    try:
+        subscribers = await db.subscriptions.find({}, {"_id": 0, "email": 1}).to_list(1000)
+        for sub in subscribers:
+            email = sub["email"]
+            product_html = f"""
+            <html>
+            <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+                <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+                    <h2 style="color: #8b5cf6;">New Product Alert! 🚀</h2>
+                    <p>Hi there,</p>
+                    <p>We're excited to announce a new addition to our collection: <strong>{product.name}</strong>!</p>
+                    
+                    <div style="margin: 20px 0;">
+                        {"<img src='" + product.images[0] + "' style='max-width: 100%; border-radius: 10px;' />" if product.images else ""}
+                        <p>{product.description[:200]}...</p>
+                        <p style="font-size: 20px; color: #8b5cf6; font-weight: bold;">Price: ₹{product.price:.2f}</p>
+                    </div>
+
+                    <p style="margin-top: 30px;">
+                        <a href="https://ved3dcreations.com/products/{product.id}" style="background-color: #8b5cf6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px;">View Product</a>
+                    </p>
+                    
+                    <p style="margin-top: 50px; color: #666; font-size: 12px; border-top: 1px solid #eee; padding-top: 20px;">
+                        You are receiving this email because you subscribed to updates from Ved3dCreations.<br>
+                        <a href="https://ved3dcreations.com/unsubscribe?email={email}" style="color: #666;">Unsubscribe</a>
+                    </p>
+                </div>
+            </body>
+            </html>
+            """
+            await send_email(email, f"New Product: {product.name}", product_html)
+            # Add a small delay between emails to avoid being flagged as spam
+            await asyncio.sleep(0.5)
+    except Exception as e:
+        logger.error(f"Failed to send subscriber notifications: {str(e)}")
+
 @api_router.post("/products", dependencies=[Depends(get_admin_user)])
-async def create_product(product_data: ProductCreate):
+async def create_product(product_data: ProductCreate, background_tasks: BackgroundTasks):
     product = Product(
         name=product_data.name,
         description=product_data.description,
@@ -440,13 +632,18 @@ async def create_product(product_data: ProductCreate):
         category_id=product_data.category_id,
         images=product_data.images or [],
         youtube_url=product_data.youtube_url,
-        tags=product_data.tags or []
+        tags=product_data.tags or [],
+        colors=product_data.colors or []
     )
     
     doc = product.model_dump()
     doc["created_at"] = doc["created_at"].isoformat()
     
     await db.products.insert_one(doc)
+    
+    # Send notification to subscribers in background
+    background_tasks.add_task(notify_subscribers, product)
+
     return product
 
 @api_router.post("/products/{product_id}/images", dependencies=[Depends(get_admin_user)])
@@ -480,11 +677,12 @@ async def get_products(
             query["price"]["$lte"] = max_price
     
     if search:
+        escaped_search = re.escape(search)
         query["$or"] = [
-            {"name": {"$regex": search, "$options": "i"}},
-            {"description": {"$regex": search, "$options": "i"}},
+            {"name": {"$regex": escaped_search, "$options": "i"}},
+            {"description": {"$regex": escaped_search, "$options": "i"}},
             {"tags": {"$in": [search]}},
-            {"tags": {"$regex": search, "$options": "i"}}
+            {"tags": {"$regex": escaped_search, "$options": "i"}}
         ]
     
     products = await db.products.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
@@ -586,7 +784,7 @@ async def add_to_cart(item: CartItem, current_user: dict = Depends(get_current_u
         items = cart.get("items", [])
         found = False
         for i in items:
-            if i["product_id"] == item.product_id:
+            if i["product_id"] == item.product_id and i.get("color") == item.color and i.get("note") == item.note:
                 i["quantity"] += item.quantity
                 found = True
                 break
@@ -610,7 +808,7 @@ async def update_cart_quantity(item: CartItem, current_user: dict = Depends(get_
     items = cart.get("items", [])
     found = False
     for i in items:
-        if i["product_id"] == item.product_id:
+        if i["product_id"] == item.product_id and i.get("color") == item.color and i.get("note") == item.note:
             i["quantity"] = item.quantity
             found = True
             break
@@ -620,7 +818,7 @@ async def update_cart_quantity(item: CartItem, current_user: dict = Depends(get_
     
     # Remove item if quantity is 0 or less
     if item.quantity <= 0:
-        items = [i for i in items if i["product_id"] != item.product_id]
+        items = [i for i in items if not (i["product_id"] == item.product_id and i.get("color") == item.color and i.get("note") == item.note)]
 
     await db.carts.update_one(
         {"user_id": current_user["id"]},
@@ -636,23 +834,46 @@ async def get_cart(current_user: dict = Depends(get_current_user)):
     return cart
 
 @api_router.delete("/cart/item/{product_id}")
-async def remove_from_cart(product_id: str, current_user: dict = Depends(get_current_user)):
+async def remove_from_cart(product_id: str, color: Optional[str] = None, note: Optional[str] = None, current_user: dict = Depends(get_current_user)):
     cart = await db.carts.find_one({"user_id": current_user["id"]}, {"_id": 0})
     if cart:
-        items = [i for i in cart.get("items", []) if i["product_id"] != product_id]
+        items = [i for i in cart.get("items", []) if not (i["product_id"] == product_id and i.get("color") == color and i.get("note") == note)]
         await db.carts.update_one(
             {"user_id": current_user["id"]},
             {"$set": {"items": items}}
         )
     return {"message": "Item removed"}
 
+async def calculate_order_total(items: List[CartItem], shipping_address: dict):
+    subtotal = 0
+    for item in items:
+        product = await db.products.find_one({"id": item.product_id})
+        if product:
+            subtotal += product["price"] * item.quantity
+    
+    city = shipping_address.get("city", "").lower()
+    is_bangalore = "bangalore" in city or "bengaluru" in city
+    shipping_limit = 500 if is_bangalore else 1500
+    
+    shipping_fee = 0 if subtotal >= shipping_limit else 150
+    return subtotal + shipping_fee
+
 @api_router.post("/orders/create-razorpay-order")
 async def create_razorpay_order(amount_data: dict, current_user: dict = Depends(get_current_user)):
     settings = await get_settings()
     if not settings.get("razorpay_enabled", True):
         raise HTTPException(status_code=400, detail="Razorpay is currently disabled")
-        
-    amount_paise = int(amount_data["amount"] * 100)
+    
+    # Verify amount if items and shipping_address are provided
+    # Otherwise trust the provided amount (for backward compatibility if needed)
+    amount = amount_data.get("amount")
+    if "items" in amount_data and "shipping_address" in amount_data:
+        # Re-map items to CartItem if they are dicts
+        items = [CartItem(**item) if isinstance(item, dict) else item for item in amount_data["items"]]
+        calculated_amount = await calculate_order_total(items, amount_data["shipping_address"])
+        amount = calculated_amount
+
+    amount_paise = int(amount * 100)
     
     try:
         razor_order = razorpay_client.order.create({
@@ -668,17 +889,122 @@ async def create_razorpay_order(amount_data: dict, current_user: dict = Depends(
             return {"id": "order_test_" + str(uuid.uuid4())[:8], "amount": amount_paise, "currency": "INR"}
         raise HTTPException(status_code=500, detail="Failed to create payment order")
 
+async def send_order_notifications(order: Order, current_user: dict, populated_items: List[dict]):
+    """Background task to send order notifications to admin and user"""
+    # Send notification to admins
+    try:
+        admin_emails = os.environ.get('ADMIN_EMAILS', 'ved3dcreations@gmail.com,arjun569@gmail.com').split(',')
+        admin_order_html = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+            <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+                <h2 style="color: #8b5cf6;">New Order Received! 💰</h2>
+                <p>A new order has been placed by {current_user['name']} ({current_user['email']}).</p>
+                
+                <div style="background-color: #f5f5f5; padding: 20px; border-radius: 10px; margin: 20px 0;">
+                    <h3 style="margin-top: 0;">Order Details</h3>
+                    <p><strong>Order ID:</strong> {order.id.upper()}</p>
+                    <p><strong>Total Amount:</strong> ₹{order.total_amount:.2f}</p>
+                    <p><strong>Payment Method:</strong> {order.payment_method.upper()}</p>
+                    <p><strong>Payment Status:</strong> {order.payment_status}</p>
+                </div>
+                
+                {f"""
+                <div style="background-color: #fff4e5; padding: 20px; border-radius: 10px; margin: 20px 0; border: 1px solid #ffd599;">
+                    <h3 style="margin-top: 0; color: #b25e09;">⚠️ Customer Notes / Instructions</h3>
+                    {''.join([f'<p><strong>{item.get("product_name", "Product")}:</strong> {item.get("note")}</p>' for item in populated_items if item.get("note")])}
+                </div>
+                """ if any(item.get("note") for item in populated_items) else ""}
+                
+                <div style="background-color: #f0f9ff; padding: 20px; border-radius: 10px; margin: 20px 0;">
+                    <h3 style="margin-top: 0;">Shipping Address</h3>
+                    <p>
+                        {order.shipping_address.get('fullName', 'N/A')}<br>
+                        {order.shipping_address.get('address', 'N/A')}<br>
+                        {order.shipping_address.get('city', 'N/A')}, {order.shipping_address.get('state', 'N/A')} - {order.shipping_address.get('pincode', 'N/A')}<br>
+                        Phone: {order.shipping_address.get('phone', 'N/A')}
+                    </p>
+                </div>
+                
+                <p style="margin-top: 30px;">
+                    <a href="https://ved3dcreations.com/admin/orders" style="background-color: #8b5cf6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px;">View in Admin Dashboard</a>
+                </p>
+            </div>
+        </body>
+        </html>
+        """
+        for admin_email in admin_emails:
+            await send_email(admin_email.strip(), f"New Order: {order.id[:8].upper()}", admin_order_html)
+    except Exception as e:
+        logger.error(f"Failed to send admin order notifications: {str(e)}")
+
+    # Send order confirmation email only for paid or COD orders
+    if order.payment_status in ["paid", "Cash on Delivery"]:
+        try:
+            order_html = f"""
+            <html>
+            <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+                <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+                    <h2 style="color: #8b5cf6;">Order Confirmation 🎉</h2>
+                    <p>Hi {current_user['name']},</p>
+                    <p>Thank you for your order! We've received your order and will process it shortly.</p>
+                    
+                    <div style="background-color: #f5f5f5; padding: 20px; border-radius: 10px; margin: 20px 0;">
+                        <h3 style="margin-top: 0;">Order Details</h3>
+                        <p><strong>Order ID:</strong> {order.id[:8].upper()}</p>
+                        <p><strong>Total Amount:</strong> ₹{order.total_amount:.2f}</p>
+                        <p><strong>Payment Method:</strong> {order.payment_method.upper()}</p>
+                        <p><strong>Items:</strong> {len(order.items)} item(s)</p>
+                    </div>
+                    
+                    <div style="background-color: #f0f9ff; padding: 20px; border-radius: 10px; margin: 20px 0;">
+                        <h3 style="margin-top: 0;">Shipping Address</h3>
+                        <p>
+                            {order.shipping_address['fullName']}<br>
+                            {order.shipping_address['address']}<br>
+                            {order.shipping_address['city']}, {order.shipping_address['state']} - {order.shipping_address['pincode']}<br>
+                            Phone: {order.shipping_address['phone']}
+                        </p>
+                    </div>
+                    
+                    <p>We'll send you another email when your order ships.</p>
+                    
+                    <p style="margin-top: 30px; color: #666; font-size: 14px;">
+                        Questions? Contact us:<br>
+                        📧 ved3dcreations@gmail.com<br>
+                        📞 8553552031 / 9148452031
+                    </p>
+                </div>
+            </body>
+            </html>
+            """
+            await send_email(current_user["email"], f"Order Confirmation - Ved3dCreations #{order.id[:8].upper()}", order_html)
+        except Exception as e:
+            logger.error(f"Failed to send user order confirmation: {str(e)}")
+
 @api_router.post("/orders")
-async def create_order(order_data: OrderCreate, current_user: dict = Depends(get_current_user)):
+async def create_order(order_data: OrderCreate, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
+    # Recalculate total for security
+    total_amount = await calculate_order_total(order_data.items, order_data.shipping_address)
+    
+    # Determine initial payment status
+    if order_data.payment_method == "cod":
+        payment_status = "Cash on Delivery"
+    elif order_data.payment_method == "razorpay":
+        # Razorpay orders always start as pending and are updated after signature verification
+        payment_status = "pending"
+    else:
+        payment_status = "pending"
+
     order = Order(
         user_id=current_user["id"],
         items=order_data.items,
-        total_amount=order_data.total_amount,
+        total_amount=total_amount,
         shipping_address=order_data.shipping_address,
         payment_method=order_data.payment_method,
         razorpay_payment_id=order_data.razorpay_payment_id,
         razorpay_order_id=order_data.razorpay_order_id,
-        payment_status="paid" if (order_data.payment_method == "razorpay" and order_data.razorpay_payment_id) else ("Cash on Delivery" if order_data.payment_method == "cod" else "pending")
+        payment_status=payment_status
     )
     
     doc = order.model_dump()
@@ -688,46 +1014,17 @@ async def create_order(order_data: OrderCreate, current_user: dict = Depends(get
     
     await db.carts.delete_one({"user_id": current_user["id"]})
     
-    # Send order confirmation email only for paid or COD orders
-    if order.payment_status in ["paid", "Cash on Delivery"]:
-        order_html = f"""
-        <html>
-        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
-            <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
-                <h2 style="color: #8b5cf6;">Order Confirmation 🎉</h2>
-                <p>Hi {current_user['name']},</p>
-                <p>Thank you for your order! We've received your order and will process it shortly.</p>
-                
-                <div style="background-color: #f5f5f5; padding: 20px; border-radius: 10px; margin: 20px 0;">
-                    <h3 style="margin-top: 0;">Order Details</h3>
-                    <p><strong>Order ID:</strong> {order.id[:8].upper()}</p>
-                    <p><strong>Total Amount:</strong> ₹{order.total_amount:.2f}</p>
-                    <p><strong>Payment Method:</strong> {order.payment_method.upper()}</p>
-                    <p><strong>Items:</strong> {len(order.items)} item(s)</p>
-                </div>
-                
-                <div style="background-color: #f0f9ff; padding: 20px; border-radius: 10px; margin: 20px 0;">
-                    <h3 style="margin-top: 0;">Shipping Address</h3>
-                    <p>
-                        {order_data.shipping_address['fullName']}<br>
-                        {order_data.shipping_address['address']}<br>
-                        {order_data.shipping_address['city']}, {order_data.shipping_address['state']} - {order_data.shipping_address['pincode']}<br>
-                        Phone: {order_data.shipping_address['phone']}
-                    </p>
-                </div>
-                
-                <p>We'll send you another email when your order ships.</p>
-                
-                <p style="margin-top: 30px; color: #666; font-size: 14px;">
-                    Questions? Contact us:<br>
-                    📧 ved3dcreations@gmail.com<br>
-                    📞 8553552031 / 9148452031
-                </p>
-            </div>
-        </body>
-        </html>
-        """
-        await send_email(current_user["email"], f"Order Confirmation - Ved3dCreations #{order.id[:8].upper()}", order_html)
+    # Populate items for email
+    populated_items = []
+    for item in order.items:
+        item_dict = item.model_dump()
+        product = await db.products.find_one({"id": item.product_id}, {"_id": 0, "name": 1})
+        if product:
+            item_dict["product_name"] = product.get("name")
+        populated_items.append(item_dict)
+
+    # Send notifications in background
+    background_tasks.add_task(send_order_notifications, order, current_user, populated_items)
     
     return order
 
@@ -741,11 +1038,37 @@ async def update_payment_status(order_id: str, payment_data: dict, current_user:
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
 
+    # Verify Razorpay signature if it's a Razorpay payment being marked as paid
+    if payment_status == "paid" and order.get("payment_method") == "razorpay":
+        razorpay_payment_id = payment_data.get("razorpay_payment_id")
+        razorpay_order_id = payment_data.get("razorpay_order_id")
+        razorpay_signature = payment_data.get("razorpay_signature")
+        
+        if not all([razorpay_payment_id, razorpay_order_id, razorpay_signature]):
+            # Fallback for test mode if signature is missing (optional, but safer to require it)
+            if "rzp_test" in RAZORPAY_KEY_ID and not razorpay_signature:
+                logger.warning(f"Razorpay signature missing for test order {order_id}, but allowing due to test mode")
+            else:
+                raise HTTPException(status_code=400, detail="Missing Razorpay payment details or signature")
+        
+        if razorpay_signature:
+            try:
+                razorpay_client.utility.verify_payment_signature({
+                    'razorpay_order_id': razorpay_order_id,
+                    'razorpay_payment_id': razorpay_payment_id,
+                    'razorpay_signature': razorpay_signature
+                })
+            except Exception as e:
+                logger.error(f"Razorpay signature verification failed for order {order_id}: {str(e)}")
+                raise HTTPException(status_code=400, detail="Payment verification failed")
+
     update_fields = {"payment_status": payment_status}
     if "razorpay_payment_id" in payment_data:
         update_fields["razorpay_payment_id"] = payment_data["razorpay_payment_id"]
     if "razorpay_order_id" in payment_data:
         update_fields["razorpay_order_id"] = payment_data["razorpay_order_id"]
+    if "razorpay_signature" in payment_data:
+        update_fields["razorpay_signature"] = payment_data["razorpay_signature"]
         
     await db.orders.update_one(
         {"id": order_id},
@@ -792,6 +1115,39 @@ async def update_payment_status(order_id: str, payment_data: dict, current_user:
         </html>
         """
         await send_email(current_user["email"], f"Order Confirmation - Ved3dCreations #{order['id'][:8].upper()}", order_html)
+    
+    # If updated to payment failed, send notification email
+    elif payment_status == "payment failed" and order.get("payment_status") == "pending":
+        failure_html = f"""
+        <html>
+        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+            <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+                <h2 style="color: #ef4444;">Payment Failed ❌</h2>
+                <p>Hi {current_user['name']},</p>
+                <p>We noticed that your payment for order #{order['id'][:8].upper()} was not successful or was cancelled.</p>
+                
+                <div style="background-color: #fef2f2; padding: 20px; border-radius: 10px; margin: 20px 0; border-left: 4px solid #ef4444;">
+                    <p><strong>Order ID:</strong> {order['id'][:8].upper()}</p>
+                    <p><strong>Amount:</strong> ₹{order['total_amount']:.2f}</p>
+                    <p><strong>Reason:</strong> Payment was not completed or failed at the gateway.</p>
+                </div>
+                
+                <p>Don't worry! Your items are still in your cart, or you can try paying again from your orders page.</p>
+                
+                <p style="margin-top: 30px;">
+                    <a href="https://ved3dcreations.com/orders" style="background-color: #8b5cf6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px;">Go to My Orders</a>
+                </p>
+                
+                <p style="margin-top: 30px; color: #666; font-size: 14px;">
+                    Need help? Contact us:<br>
+                    📧 ved3dcreations@gmail.com<br>
+                    📞 8553552031 / 9148452031
+                </p>
+            </div>
+        </body>
+        </html>
+        """
+        await send_email(current_user["email"], f"Payment Failed - Ved3dCreations #{order['id'][:8].upper()}", failure_html)
         
     return {"message": "Payment status updated successfully"}
 
@@ -813,6 +1169,65 @@ async def get_user_orders(current_user: dict = Depends(get_current_user)):
         order["items"] = populated_items
         
     return orders
+
+@api_router.post("/orders/{order_id}/cancel")
+async def cancel_order(order_id: str, current_user: dict = Depends(get_current_user)):
+    order = await db.orders.find_one({"id": order_id, "user_id": current_user["id"]}, {"_id": 0})
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    
+    if order["order_status"] not in ["placed", "accepted"]:
+        raise HTTPException(status_code=400, detail=f"Order cannot be cancelled in {order['order_status']} state")
+    
+    await db.orders.update_one(
+        {"id": order_id},
+        {"$set": {"order_status": "cancelled"}}
+    )
+    
+    # Send cancellation email
+    try:
+        user = await db.users.find_one({"id": order["user_id"]}, {"_id": 0})
+        if user and user.get("email"):
+            refund_info = ""
+            if order.get("payment_method") == "razorpay" and order.get("payment_status") == "paid":
+                refund_info = """
+                <div style="background-color: #fef2f2; padding: 20px; border-radius: 10px; margin: 20px 0; border-left: 4px solid #ef4444;">
+                    <h3 style="margin-top: 0; color: #991b1b;">Refund Information</h3>
+                    <p>Since this was an online payment, your refund will be processed within <strong>4-7 business days</strong>.</p>
+                </div>
+                """
+            
+            cancel_html = f"""
+            <html>
+            <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+                <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+                    <h2 style="color: #ef4444;">Order Cancelled ❌</h2>
+                    <p>Hi {user.get('name', 'Customer')},</p>
+                    <p>Your order has been cancelled successfully.</p>
+                    
+                    <div style="background-color: #f5f5f5; padding: 20px; border-radius: 10px; margin: 20px 0;">
+                        <h3 style="margin-top: 0;">Order Details</h3>
+                        <p><strong>Order ID:</strong> {order['id'][:8].upper()}</p>
+                        <p><strong>Status:</strong> <span style="color: #ef4444; font-weight: bold; text-transform: uppercase;">CANCELLED</span></p>
+                        <p><strong>Items:</strong> {len(order.get('items', []))} item(s)</p>
+                    </div>
+                    
+                    {refund_info}
+                    
+                    <p style="margin-top: 30px; color: #666; font-size: 14px;">
+                        Questions? Contact us:<br>
+                        📧 ved3dcreations@gmail.com<br>
+                        📞 8553552031 / 9148452031
+                    </p>
+                </div>
+            </body>
+            </html>
+            """
+            await send_email(user["email"], "Order Cancelled - Ved3dCreations", cancel_html)
+    except Exception as e:
+        logger.error(f"Failed to send cancellation email: {str(e)}")
+    
+    return {"message": "Order cancelled successfully"}
 
 @api_router.get("/admin/orders", dependencies=[Depends(get_admin_user)])
 async def get_all_orders(status: Optional[str] = None):
@@ -871,6 +1286,98 @@ async def get_admin_stats():
         "total_revenue": total_revenue
     }
 
+@api_router.get("/admin/analytics", dependencies=[Depends(get_admin_user)])
+async def get_admin_analytics(start_date: Optional[str] = None, end_date: Optional[str] = None):
+    try:
+        # Build match query for filters
+        match_query = {}
+        
+        if start_date or end_date:
+            date_filter = {}
+            if start_date:
+                date_filter["$gte"] = start_date
+            if end_date:
+                date_filter["$lte"] = end_date
+            match_query["created_at"] = date_filter
+
+        # Orders by status
+        pipeline = [
+            {"$match": match_query} if match_query else {"$match": {}},
+            {"$group": {"_id": "$order_status", "count": {"$sum": 1}}}
+        ]
+        orders_by_status_cursor = db.orders.aggregate(pipeline)
+        orders_by_status = {item["_id"]: item["count"] async for item in orders_by_status_cursor}
+        
+        # Revenue by status
+        pipeline = [
+            {"$match": match_query} if match_query else {"$match": {}},
+            {"$group": {"_id": "$order_status", "revenue": {"$sum": "$total_amount"}}}
+        ]
+        revenue_by_status_cursor = db.orders.aggregate(pipeline)
+        revenue_by_status = {item["_id"]: item["revenue"] async for item in revenue_by_status_cursor}
+        
+        # Sales trends
+        trend_match = match_query.copy()
+        if "created_at" not in trend_match:
+            thirty_days_ago = datetime.now(timezone.utc) - timedelta(days=30)
+            trend_match["created_at"] = {"$gte": thirty_days_ago.isoformat()}
+        
+        trend_match["order_status"] = {"$ne": "cancelled"}
+        trend_match["payment_status"] = {"$in": ["paid", "Cash on Delivery"]}
+        
+        pipeline = [
+            {"$match": trend_match},
+            {"$project": {
+                "date": {"$substr": ["$created_at", 0, 10]},
+                "total_amount": 1
+            }},
+            {"$group": {
+                "_id": "$date",
+                "daily_revenue": {"$sum": "$total_amount"},
+                "order_count": {"$sum": 1}
+            }},
+            {"$sort": {"_id": 1}}
+        ]
+        sales_trend_cursor = db.orders.aggregate(pipeline)
+        sales_trend = [item async for item in sales_trend_cursor]
+        
+        # Top Products
+        product_match = match_query.copy()
+        product_match["order_status"] = {"$ne": "cancelled"}
+        product_match["payment_status"] = {"$in": ["paid", "Cash on Delivery"]}
+        
+        pipeline = [
+            {"$match": product_match},
+            {"$unwind": "$items"},
+            {"$group": {
+                "_id": "$items.product_id",
+                "count": {"$sum": "$items.quantity"}
+            }},
+            {"$sort": {"count": -1}},
+            {"$limit": 5}
+        ]
+        top_products_cursor = db.orders.aggregate(pipeline)
+        top_products_raw = [item async for item in top_products_cursor]
+        
+        top_products = []
+        for item in top_products_raw:
+            product = await db.products.find_one({"id": item["_id"]}, {"_id": 0, "name": 1})
+            if product:
+                top_products.append({
+                    "name": product["name"],
+                    "count": item["count"]
+                })
+                
+        return {
+            "orders_by_status": orders_by_status,
+            "revenue_by_status": revenue_by_status,
+            "sales_trend": sales_trend,
+            "top_products": top_products
+        }
+    except Exception as e:
+        logger.error(f"Analytics error: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 @api_router.get("/admin/settings", dependencies=[Depends(get_admin_user)])
 async def get_admin_settings():
     settings = await db.settings.find_one({}, {"_id": 0})
@@ -887,6 +1394,19 @@ async def update_settings(settings_data: Settings):
     await db.settings.update_one({}, {"$set": settings_data.model_dump()}, upsert=True)
     return {"message": "Settings updated successfully"}
 
+@api_router.post("/admin/change-password")
+async def change_admin_password(data: AdminChangePassword, current_user: dict = Depends(get_admin_user)):
+    user_doc = await db.users.find_one({"id": current_user["id"]})
+    if not user_doc:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    if not verify_password(data.current_password, user_doc["password"]):
+        raise HTTPException(status_code=400, detail="Incorrect current password")
+    
+    hashed_password = hash_password(data.new_password)
+    await db.users.update_one({"id": current_user["id"]}, {"$set": {"password": hashed_password}})
+    return {"message": "Password updated successfully"}
+
 @api_router.delete("/admin/users/{user_id}", dependencies=[Depends(get_admin_user)])
 async def delete_user(user_id: str):
     result = await db.users.delete_one({"id": user_id})
@@ -897,7 +1417,7 @@ async def delete_user(user_id: str):
 @api_router.put("/admin/orders/{order_id}/status", dependencies=[Depends(get_admin_user)])
 async def update_order_status(order_id: str, status_data: dict):
     order_status = status_data.get("order_status")
-    if order_status not in ["placed", "confirmed", "packed", "shipped", "delivered", "cancelled"]:
+    if order_status not in ["placed", "accepted", "confirmed", "packed", "shipped", "delivered", "cancelled"]:
         raise HTTPException(status_code=400, detail="Invalid order status")
     
     order = await db.orders.find_one({"id": order_id}, {"_id": 0})
@@ -911,6 +1431,8 @@ async def update_order_status(order_id: str, status_data: dict):
         update_fields["tracking_number"] = status_data["tracking_number"]
     if "courier_service" in status_data:
         update_fields["courier_service"] = status_data["courier_service"]
+    if "delivery_timeframe" in status_data:
+        update_fields["delivery_timeframe"] = status_data["delivery_timeframe"]
     
     result = await db.orders.update_one(
         {"id": order_id},
@@ -926,6 +1448,7 @@ async def update_order_status(order_id: str, status_data: dict):
         if user and user.get("email"):
             status_colors = {
                 "placed": "#3b82f6",
+                "accepted": "#8b5cf6",
                 "confirmed": "#8b5cf6",
                 "packed": "#f59e0b",
                 "shipped": "#10b981",
@@ -935,6 +1458,7 @@ async def update_order_status(order_id: str, status_data: dict):
             
             status_messages = {
                 "placed": "Your order has been placed successfully.",
+                "accepted": "Your order has been accepted and is being processed.",
                 "confirmed": "Your order has been confirmed and is being processed.",
                 "packed": "Your order has been packed and is ready for shipment.",
                 "shipped": "Your order has been shipped! It's on its way to you.",
@@ -955,6 +1479,24 @@ async def update_order_status(order_id: str, status_data: dict):
                 </div>
                 """
             
+            delivery_info = ""
+            if "delivery_timeframe" in update_fields:
+                delivery_info = f"""
+                <div style="background-color: #f0fdf4; padding: 20px; border-radius: 10px; margin: 20px 0; border-left: 4px solid #10b981;">
+                    <h3 style="margin-top: 0; color: #166534;">Delivery Timeframe</h3>
+                    <p>Estimated delivery within: <strong>{update_fields['delivery_timeframe']}</strong></p>
+                </div>
+                """
+            
+            refund_info = ""
+            if order_status == "cancelled" and order.get("payment_method") == "razorpay" and order.get("payment_status") == "paid":
+                refund_info = """
+                <div style="background-color: #fef2f2; padding: 20px; border-radius: 10px; margin: 20px 0; border-left: 4px solid #ef4444;">
+                    <h3 style="margin-top: 0; color: #991b1b;">Refund Information</h3>
+                    <p>Since this was an online payment, your refund will be processed within <strong>4-7 business days</strong>.</p>
+                </div>
+                """
+            
             order_html = f"""
             <html>
             <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
@@ -970,7 +1512,9 @@ async def update_order_status(order_id: str, status_data: dict):
                         <p><strong>Items:</strong> {len(order.get('items', []))} item(s)</p>
                     </div>
                     
+                    {delivery_info}
                     {tracking_info}
+                    {refund_info}
                     
                     <p style="margin-top: 30px;">
                         <a href="https://ved3dcreations.com/orders" style="background-color: #8b5cf6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px;">View Order Status</a>
@@ -1066,6 +1610,17 @@ async def subscribe_email(email_data: dict):
     await send_email(email, "Welcome to Ved3dCreations Newsletter!", welcome_html)
     
     return {"message": "Successfully subscribed to newsletter"}
+    
+@api_router.get("/unsubscribe")
+async def unsubscribe_email(email: str):
+    if not email:
+        raise HTTPException(status_code=400, detail="Email is required")
+    
+    result = await db.subscriptions.delete_one({"email": email})
+    if result.deleted_count == 0:
+        return {"message": "Email not found in our subscription list"}
+    
+    return {"message": "Successfully unsubscribed from newsletter"}
 
 @api_router.post("/contact")
 async def contact_us(message: ContactMessage):
@@ -1234,7 +1789,9 @@ app.add_middleware(
     allow_origins=[
         "https://www.ved3dcreations.com",
         "https://ved3dcreations.com",
-        "https://ved3dcreations.vercel.app"
+        "https://ved3dcreations.vercel.app",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000"
     ],
     allow_credentials=True,
     allow_methods=["*"],

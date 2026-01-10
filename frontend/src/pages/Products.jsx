@@ -3,6 +3,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Filter, Package, Search, Star } from 'lucide-react';
 import { Button } from '../components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "../components/ui/dialog";
 import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import axios from 'axios';
@@ -16,6 +21,28 @@ const getImageUrl = (url) => {
   return `${BACKEND_URL}${url}`;
 };
 
+function ImageModal({ isOpen, onClose, imageUrl, productName }) {
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="max-w-[90vw] md:max-w-[70vw] lg:max-w-[50vw] p-0 overflow-hidden bg-black/90 border-white/10">
+        <DialogTitle className="sr-only">
+          Enlarged view of {productName}
+        </DialogTitle>
+        <div className="relative w-full h-full flex items-center justify-center min-h-[50vh]">
+          <img
+            src={imageUrl}
+            alt={productName}
+            className="max-w-full max-h-[85vh] object-contain"
+          />
+          <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/80 to-transparent">
+            <p className="text-white text-center font-medium">{productName}</p>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function Products() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -23,6 +50,11 @@ export default function Products() {
   const [searchQuery, setSearchQuery] = useState('');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
+  const [imageModal, setImageModal] = useState({
+    isOpen: false,
+    imageUrl: "",
+    productName: "",
+  });
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -114,7 +146,15 @@ export default function Products() {
                         <img
                           src={getImageUrl(product.images[0])}
                           alt={product.name}
-                          className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                          className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 cursor-zoom-in"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setImageModal({
+                              isOpen: true,
+                              imageUrl: getImageUrl(product.images[0]),
+                              productName: product.name,
+                            });
+                          }}
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
@@ -261,6 +301,13 @@ export default function Products() {
           </div>
         )}
       </div>
+
+      <ImageModal
+        isOpen={imageModal.isOpen}
+        onClose={() => setImageModal({ ...imageModal, isOpen: false })}
+        imageUrl={imageModal.imageUrl}
+        productName={imageModal.productName}
+      />
     </div>
   );
 }

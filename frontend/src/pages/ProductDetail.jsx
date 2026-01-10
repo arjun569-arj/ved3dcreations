@@ -1,8 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ShoppingCart, Play, Package, Check, Star, User, Plus, Minus } from 'lucide-react';
+import { ShoppingCart, Play, Package, Check, Star, User, Plus, Minus, FileText } from 'lucide-react';
 import { Button } from '../components/ui/button';
+import { Textarea } from '../components/ui/textarea';
+import { Label } from '../components/ui/label';
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "../components/ui/dialog";
 import { toast } from 'sonner';
 import axios from 'axios';
 
@@ -15,6 +22,28 @@ const getImageUrl = (url) => {
   return `${BACKEND_URL}${url}`;
 };
 
+function ImageModal({ isOpen, onClose, imageUrl, productName }) {
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="max-w-[90vw] md:max-w-[70vw] lg:max-w-[50vw] p-0 overflow-hidden bg-black/90 border-white/10">
+        <DialogTitle className="sr-only">
+          Enlarged view of {productName}
+        </DialogTitle>
+        <div className="relative w-full h-full flex items-center justify-center min-h-[50vh]">
+          <img
+            src={imageUrl}
+            alt={productName}
+            className="max-w-full max-h-[85vh] object-contain"
+          />
+          <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/80 to-transparent">
+            <p className="text-white text-center font-medium">{productName}</p>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function ProductDetail({ setCartCount }) {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -22,8 +51,16 @@ export default function ProductDetail({ setCartCount }) {
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState(0);
+  const [selectedColor, setSelectedColor] = useState("");
+  const [note, setNote] = useState("");
   const [addingToCart, setAddingToCart] = useState(false);
+  const [showCheckout, setShowCheckout] = useState(false);
   const [quantity, setQuantity] = useState(1);
+  const [imageModal, setImageModal] = useState({
+    isOpen: false,
+    imageUrl: "",
+    productName: "",
+  });
 
   useEffect(() => {
     fetchProduct();
@@ -59,15 +96,21 @@ export default function ProductDetail({ setCartCount }) {
       return;
     }
 
+    if (product.colors && product.colors.length > 0 && !selectedColor) {
+      toast.error('Please select a colour');
+      return;
+    }
+
     setAddingToCart(true);
     try {
       await axios.post(
         `${API}/cart/add`,
-        { product_id: product.id, quantity: quantity },
+        { product_id: product.id, quantity: quantity, color: selectedColor, note: note },
         { headers: { Authorization: `Bearer ${token}` } }
       );
       toast.success('Added to cart!');
       setCartCount(prev => prev + 1);
+      setShowCheckout(true);
     } catch (error) {
       toast.error('Failed to add to cart');
     } finally {
@@ -102,7 +145,12 @@ export default function ProductDetail({ setCartCount }) {
                   <img
                     src={getImageUrl(product.images[selectedImage])}
                     alt={product.name}
-                    className="w-full h-full object-cover transition-all duration-300"
+                    className="w-full h-full object-cover transition-all duration-300 cursor-zoom-in hover:scale-105"
+                    onClick={() => setImageModal({
+                      isOpen: true,
+                      imageUrl: getImageUrl(product.images[selectedImage]),
+                      productName: product.name,
+                    })}
                   />
                   
                   {product.images.length > 1 && (
@@ -240,11 +288,47 @@ export default function ProductDetail({ setCartCount }) {
                   <Check className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
                   <span className="text-muted-foreground">Durable and long-lasting</span>
                 </li>
-                <li className="flex items-start gap-3">
-                  <Check className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
-                  <span className="text-muted-foreground">Free shipping on orders above ₹2000</span>
-                </li>
               </ul>
+            </div>
+
+            {product.colors && product.colors.length > 0 && (
+              <div className="glass-morphic rounded-2xl p-6">
+                <h3 className="text-lg font-semibold mb-4">Available Colours</h3>
+                <div className="flex flex-wrap gap-3">
+                  {product.colors.map((color) => (
+                    <button
+                      key={color}
+                      onClick={() => setSelectedColor(color)}
+                      className={`px-4 py-2 rounded-full border transition-all duration-300 ${
+                        selectedColor === color
+                          ? 'bg-primary border-primary text-white shadow-[0_0_15px_rgba(139,92,246,0.3)]'
+                          : 'border-white/10 hover:border-white/30 text-muted-foreground'
+                      }`}
+                    >
+                      {color}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="glass-morphic rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-2 mb-2">
+                <FileText className="h-5 w-5 text-primary" />
+                <h3 className="text-lg font-semibold">Custom Note (Optional)</h3>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="note" className="text-sm text-muted-foreground">
+                  Any specific instructions or requirements?
+                </Label>
+                <Textarea
+                  id="note"
+                  placeholder="e.g. Please use a specific shade of blue, or add a name tag..."
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  className="bg-white/5 border-white/10 min-h-[100px] focus:ring-primary"
+                />
+              </div>
             </div>
 
             <div className="flex items-center gap-4 mb-6">
@@ -267,15 +351,33 @@ export default function ProductDetail({ setCartCount }) {
               </div>
             </div>
 
-            <Button
-              onClick={handleAddToCart}
-              disabled={addingToCart}
-              className="w-full rounded-full bg-primary hover:bg-primary/90 text-white py-6 text-lg shadow-[0_0_20px_rgba(139,92,246,0.3)] hover:shadow-[0_0_30px_rgba(139,92,246,0.5)] hover:-translate-y-1 transition-all duration-300"
-              data-testid="add-to-cart-button"
-            >
-              <ShoppingCart className="mr-2 h-5 w-5" />
-              {addingToCart ? 'Adding...' : 'Add to Cart'}
-            </Button>
+            <div className="space-y-4">
+              <Button
+                onClick={handleAddToCart}
+                disabled={addingToCart}
+                className="w-full rounded-full bg-primary hover:bg-primary/90 text-white py-6 text-lg shadow-[0_0_20px_rgba(139,92,246,0.3)] hover:shadow-[0_0_30px_rgba(139,92,246,0.5)] hover:-translate-y-1 transition-all duration-300"
+                data-testid="add-to-cart-button"
+              >
+                <ShoppingCart className="mr-2 h-5 w-5" />
+                {addingToCart ? 'Adding...' : 'Add to Cart'}
+              </Button>
+
+              {showCheckout && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="pt-2"
+                >
+                  <Button
+                    onClick={() => navigate('/cart')}
+                    variant="outline"
+                    className="w-full rounded-full border-primary text-primary hover:bg-primary/10 py-6 text-lg transition-all duration-300"
+                  >
+                    Proceed to Checkout
+                  </Button>
+                </motion.div>
+              )}
+            </div>
           </div>
         </motion.div>
 
@@ -347,6 +449,13 @@ export default function ProductDetail({ setCartCount }) {
           )}
         </motion.div>
       </div>
+
+      <ImageModal
+        isOpen={imageModal.isOpen}
+        onClose={() => setImageModal({ ...imageModal, isOpen: false })}
+        imageUrl={imageModal.imageUrl}
+        productName={imageModal.productName}
+      />
     </div>
   );
 }

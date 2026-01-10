@@ -12,6 +12,28 @@ import axios from 'axios';
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
+function ImageModal({ isOpen, onClose, imageUrl, productName }) {
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="max-w-[90vw] md:max-w-[70vw] lg:max-w-[50vw] p-0 overflow-hidden bg-black/90 border-white/10">
+        <DialogTitle className="sr-only">
+          Enlarged view of {productName}
+        </DialogTitle>
+        <div className="relative w-full h-full flex items-center justify-center min-h-[50vh]">
+          <img
+            src={imageUrl}
+            alt={productName}
+            className="max-w-full max-h-[85vh] object-contain"
+          />
+          <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/80 to-transparent">
+            <p className="text-white text-center font-medium">{productName}</p>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function AdminOrders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -19,6 +41,11 @@ export default function AdminOrders() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const [imageModal, setImageModal] = useState({
+    isOpen: false,
+    imageUrl: "",
+    productName: "",
+  });
 
   useEffect(() => {
     fetchOrders();
@@ -38,7 +65,8 @@ export default function AdminOrders() {
       response.data.forEach(order => {
         initialTracking[order.id] = {
           tracking_number: order.tracking_number || '',
-          courier_service: order.courier_service || ''
+          courier_service: order.courier_service || '',
+          delivery_timeframe: order.delivery_timeframe || ''
         };
       });
       setTrackingInfo(initialTracking);
@@ -52,6 +80,13 @@ export default function AdminOrders() {
   const handleStatusUpdate = async (orderId, newStatus) => {
     const token = localStorage.getItem('token');
     const updateData = { order_status: newStatus };
+    
+    // Include delivery timeframe if status is accepted or confirmed
+    if ((newStatus === 'accepted' || newStatus === 'confirmed') && trackingInfo[orderId]) {
+      if (trackingInfo[orderId].delivery_timeframe) {
+        updateData.delivery_timeframe = trackingInfo[orderId].delivery_timeframe;
+      }
+    }
     
     // Include tracking info if status is shipped or delivered
     if ((newStatus === 'shipped' || newStatus === 'delivered') && trackingInfo[orderId]) {
@@ -115,9 +150,10 @@ export default function AdminOrders() {
   const getStatusColor = (status) => {
     const colors = {
       placed: 'bg-blue-500/10 text-blue-500',
+      accepted: 'bg-purple-500/10 text-purple-500',
       confirmed: 'bg-green-500/10 text-green-500',
       packed: 'bg-yellow-500/10 text-yellow-500',
-      shipped: 'bg-purple-500/10 text-purple-500',
+      shipped: 'bg-indigo-500/10 text-indigo-500',
       delivered: 'bg-accent/10 text-accent',
       cancelled: 'bg-destructive/10 text-destructive'
     };
@@ -159,6 +195,7 @@ export default function AdminOrders() {
                   <SelectContent>
                     <SelectItem value="all">All Statuses</SelectItem>
                     <SelectItem value="placed">Placed</SelectItem>
+                    <SelectItem value="accepted">Accepted</SelectItem>
                     <SelectItem value="confirmed">Confirmed</SelectItem>
                     <SelectItem value="packed">Packed</SelectItem>
                     <SelectItem value="shipped">Shipped</SelectItem>
@@ -227,6 +264,19 @@ export default function AdminOrders() {
                             </div>
                           </div>
                         </div>
+
+                        {order.items && order.items.some(item => item && item.note) && (
+                          <div className="mt-4 p-3 bg-amber-500/10 rounded-xl border border-amber-500/20">
+                            <p className="text-[10px] text-amber-500 uppercase tracking-widest font-bold mb-1">⚠️ CUSTOMER NOTES PRESENT</p>
+                            <div className="flex flex-col gap-1">
+                              {order.items.filter(item => item && item.note).map((item, i) => (
+                                <p key={i} className="text-xs text-muted-foreground italic truncate">
+                                  <span className="font-semibold not-italic text-foreground">{item.product_name || 'Product'}:</span> "{item.note}"
+                                </p>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex items-center justify-end">
@@ -272,6 +322,7 @@ export default function AdminOrders() {
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="placed">Placed</SelectItem>
+                          <SelectItem value="accepted">Accepted</SelectItem>
                           <SelectItem value="confirmed">Confirmed</SelectItem>
                           <SelectItem value="packed">Packed</SelectItem>
                           <SelectItem value="shipped">Shipped</SelectItem>
@@ -335,36 +386,86 @@ export default function AdminOrders() {
                     </div>
 
                     <div className="space-y-6">
-                      <div className="glass-morphic rounded-2xl p-6 border-white/5">
-                        <div className="flex items-center gap-3 mb-6">
-                          <Package className="h-5 w-5 text-primary" />
-                          <h3 className="font-semibold">Order Items</h3>
-                        </div>
-                        <div className="space-y-4">
-                          {selectedOrder.items.map((item, idx) => (
-                            <div key={idx} className="flex gap-4 items-center">
-                              <div className="h-16 w-16 rounded-xl bg-white/5 flex-shrink-0 overflow-hidden border border-white/10">
-                                {item.product_image ? (
-                                  <img src={item.product_image} alt={item.product_name} className="h-full w-full object-cover" />
-                                ) : (
-                                  <div className="h-full w-full flex items-center justify-center">
-                                    <ShoppingBag className="h-6 w-6 text-muted-foreground/40" />
-                                  </div>
-                                )}
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <p className="font-medium text-sm truncate">{item.product_name || 'Loading...'}</p>
-                                <p className="text-xs text-muted-foreground mt-0.5">Quantity: {item.quantity}</p>
-                              </div>
-                              <p className="font-semibold text-sm">₹{(item.product_price * item.quantity).toFixed(2)}</p>
+                          <div className="glass-morphic rounded-2xl p-6 border-white/5">
+                            <div className="flex items-center gap-3 mb-4">
+                              <Package className="h-5 w-5 text-primary" />
+                              <h3 className="font-semibold">Order Items</h3>
                             </div>
-                          ))}
+                            <div className="space-y-4">
+                              {selectedOrder.items.map((item, idx) => (
+                                <div key={idx} className="flex flex-col gap-3 p-4 bg-white/5 rounded-2xl border border-white/5">
+                                  <div className="flex gap-4 items-center">
+                                    <div className="h-16 w-16 rounded-xl bg-white/5 flex-shrink-0 overflow-hidden border border-white/10 cursor-zoom-in">
+                                      {item.product_image ? (
+                                        <img 
+                                          src={item.product_image} 
+                                          alt={item.product_name} 
+                                          className="h-full w-full object-cover hover:scale-110 transition-transform duration-500" 
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setImageModal({
+                                              isOpen: true,
+                                              imageUrl: item.product_image,
+                                              productName: item.product_name || "Product",
+                                            });
+                                          }}
+                                        />
+                                      ) : (
+                                        <div className="h-full w-full flex items-center justify-center">
+                                          <ShoppingBag className="h-6 w-6 text-muted-foreground/40" />
+                                        </div>
+                                      )}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <p className="font-medium text-sm truncate">{item.product_name || 'Loading...'}</p>
+                                      <p className="text-xs text-muted-foreground mt-0.5">
+                                        {item.color && `Colour: ${item.color} • `}
+                                        Quantity: {item.quantity}
+                                      </p>
+                                    </div>
+                                    <p className="font-semibold text-sm">₹{(item.product_price * item.quantity).toFixed(2)}</p>
+                                  </div>
+                                  
+                                  {item.note && (
+                                    <div className="bg-amber-500/10 p-3 rounded-xl border border-amber-500/20">
+                                      <p className="text-[10px] text-amber-500 uppercase tracking-wider font-bold mb-1">⚠️ Customer Instruction / Note</p>
+                                      <p className="text-sm italic text-foreground leading-relaxed font-medium">"{item.note}"</p>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                            <div className="border-t border-white/10 mt-6 pt-6 flex justify-between items-center">
+                              <p className="font-semibold">Total Amount</p>
+                              <p className="text-2xl font-bold text-primary">₹{selectedOrder.total_amount.toFixed(2)}</p>
+                            </div>
+                          </div>
+
+                      {(selectedOrder.order_status === 'accepted' || selectedOrder.order_status === 'confirmed') && (
+                        <div className="glass-morphic rounded-2xl p-6 border-white/5 space-y-4">
+                          <div className="flex items-center gap-3">
+                            <Calendar className="h-5 w-5 text-primary" />
+                            <h3 className="font-semibold">Delivery Timeframe</h3>
+                          </div>
+                          <div className="space-y-4">
+                            <div className="space-y-2">
+                              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Estimated Timeframe</Label>
+                              <Input
+                                value={trackingInfo[selectedOrder.id]?.delivery_timeframe || ''}
+                                onChange={(e) => updateTrackingInfo(selectedOrder.id, 'delivery_timeframe', e.target.value)}
+                                placeholder="e.g. 3-5 business days"
+                                className="bg-white/5 border-white/10"
+                              />
+                            </div>
+                            <Button
+                              onClick={() => saveTrackingInfo(selectedOrder.id)}
+                              className="w-full rounded-full bg-primary hover:bg-primary/90"
+                            >
+                              Update Timeframe & Notify
+                            </Button>
+                          </div>
                         </div>
-                        <div className="border-t border-white/10 mt-6 pt-6 flex justify-between items-center">
-                          <p className="font-semibold">Total Amount</p>
-                          <p className="text-2xl font-bold text-primary">₹{selectedOrder.total_amount.toFixed(2)}</p>
-                        </div>
-                      </div>
+                      )}
 
                       {(selectedOrder.order_status === 'shipped' || selectedOrder.order_status === 'delivered') && (
                         <div className="glass-morphic rounded-2xl p-6 border-white/5 space-y-4">
@@ -420,6 +521,13 @@ export default function AdminOrders() {
             )}
           </DialogContent>
         </Dialog>
+
+        <ImageModal
+          isOpen={imageModal.isOpen}
+          onClose={() => setImageModal({ ...imageModal, isOpen: false })}
+          imageUrl={imageModal.imageUrl}
+          productName={imageModal.productName}
+        />
       </div>
     </div>
   );

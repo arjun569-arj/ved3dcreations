@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Users, ShoppingBag, Package, IndianRupee, ArrowRight, Image as ImageIcon, Settings } from 'lucide-react';
+import { Users, ShoppingBag, Package, IndianRupee, ArrowRight, Image as ImageIcon, Settings, LayoutGrid, BarChart3 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import axios from 'axios';
 
@@ -87,6 +87,19 @@ export default function AdminDashboard() {
               </motion.div>
             </Link>
 
+            <Link to="/admin/categories" data-testid="manage-categories-link">
+              <motion.div
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.05 }}
+                className="glass-morphic rounded-2xl p-8 hover:border-primary/30 transition-all duration-300 group h-full"
+              >
+                <LayoutGrid className="h-12 w-12 text-orange-500 mb-4" />
+                <h3 className="text-2xl font-semibold mb-2 group-hover:text-primary transition-colors duration-300">Manage Categories</h3>
+                <p className="text-muted-foreground">Add, edit, or remove product categories</p>
+              </motion.div>
+            </Link>
+
             <Link to="/admin/orders" data-testid="view-orders-link">
               <motion.div
                 initial={{ opacity: 0, y: 30 }}
@@ -97,6 +110,19 @@ export default function AdminDashboard() {
                 <ShoppingBag className="h-12 w-12 text-accent mb-4" />
                 <h3 className="text-2xl font-semibold mb-2 group-hover:text-primary transition-colors duration-300">View Orders</h3>
                 <p className="text-muted-foreground">Track and manage customer orders</p>
+              </motion.div>
+            </Link>
+
+            <Link to="/admin/analytics" data-testid="view-analytics-link">
+              <motion.div
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.12 }}
+                className="glass-morphic rounded-2xl p-8 hover:border-primary/30 transition-all duration-300 group h-full"
+              >
+                <BarChart3 className="h-12 w-12 text-indigo-500 mb-4" />
+                <h3 className="text-2xl font-semibold mb-2 group-hover:text-primary transition-colors duration-300">Data Analytics</h3>
+                <p className="text-muted-foreground">View sales trends and performance metrics</p>
               </motion.div>
             </Link>
 

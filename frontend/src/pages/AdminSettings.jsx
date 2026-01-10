@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { CreditCard, Save, Megaphone } from 'lucide-react';
+import { CreditCard, Save, Megaphone, Lock } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Label } from '../components/ui/label';
 import { Input } from '../components/ui/input';
@@ -19,6 +19,12 @@ export default function AdminSettings() {
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [passwordData, setPasswordData] = useState({
+    current_password: '',
+    new_password: '',
+    confirm_password: ''
+  });
+  const [changingPassword, setChangingPassword] = useState(false);
 
   useEffect(() => {
     fetchSettings();
@@ -52,6 +58,32 @@ export default function AdminSettings() {
       toast.error('Failed to update settings');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    if (passwordData.new_password !== passwordData.confirm_password) {
+      toast.error('New passwords do not match');
+      return;
+    }
+
+    const token = localStorage.getItem('token');
+    setChangingPassword(true);
+    try {
+      await axios.post(`${API}/admin/change-password`, {
+        current_password: passwordData.current_password,
+        new_password: passwordData.new_password
+      }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      toast.success('Password updated successfully');
+      setPasswordData({ current_password: '', new_password: '', confirm_password: '' });
+    } catch (error) {
+      console.error('Failed to change password:', error);
+      toast.error(error.response?.data?.detail || 'Failed to update password');
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -137,6 +169,63 @@ export default function AdminSettings() {
                   className="data-[state=checked]:bg-primary"
                 />
               </div>
+            </div>
+
+            <div className="glass-morphic rounded-2xl p-8 border border-white/10">
+              <div className="flex items-center gap-4 mb-8">
+                <div className="h-12 w-12 rounded-2xl bg-primary/10 flex items-center justify-center">
+                  <Lock className="h-6 w-6 text-primary" />
+                </div>
+                <div>
+                  <h3 className="text-xl font-semibold mb-1">Change Admin Password</h3>
+                  <p className="text-muted-foreground">Secure your admin account by updating your password</p>
+                </div>
+              </div>
+              
+              <form onSubmit={handleChangePassword} className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-2">
+                    <Label htmlFor="current_password">Current Password</Label>
+                    <Input 
+                      id="current_password"
+                      type="password"
+                      value={passwordData.current_password}
+                      onChange={(e) => setPasswordData({ ...passwordData, current_password: e.target.value })}
+                      className="bg-white/5 border-white/10 focus:border-primary/50"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="new_password">New Password</Label>
+                    <Input 
+                      id="new_password"
+                      type="password"
+                      value={passwordData.new_password}
+                      onChange={(e) => setPasswordData({ ...passwordData, new_password: e.target.value })}
+                      className="bg-white/5 border-white/10 focus:border-primary/50"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="confirm_password">Confirm New Password</Label>
+                    <Input 
+                      id="confirm_password"
+                      type="password"
+                      value={passwordData.confirm_password}
+                      onChange={(e) => setPasswordData({ ...passwordData, confirm_password: e.target.value })}
+                      className="bg-white/5 border-white/10 focus:border-primary/50"
+                      required
+                    />
+                  </div>
+                </div>
+                <Button 
+                  type="submit" 
+                  disabled={changingPassword}
+                  className="rounded-full px-8 py-4 bg-primary hover:bg-primary/90 text-white transition-all duration-300"
+                >
+                  {changingPassword ? 'Updating...' : 'Update Password'}
+                </Button>
+              </form>
             </div>
           </div>
         </motion.div>

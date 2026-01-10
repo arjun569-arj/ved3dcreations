@@ -3,10 +3,12 @@ import { motion } from 'framer-motion';
 import { User, Mail, Phone, MapPin, Camera, Save } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
+import { AutocompleteInput } from '../components/ui/autocomplete-input';
 import { Label } from '../components/ui/label';
 import { Textarea } from '../components/ui/textarea';
 import { toast } from 'sonner';
 import axios from 'axios';
+import { INDIAN_STATES, MAJOR_INDIAN_CITIES } from '../lib/constants';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -16,17 +18,50 @@ export default function Profile() {
     name: '',
     email: '',
     phone: '',
-    address: '',
+    address: {
+      address: '',
+      city: '',
+      state: '',
+      pincode: ''
+    },
     photo_url: ''
   });
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [loadingPincode, setLoadingPincode] = useState(false);
 
   useEffect(() => {
     fetchProfile();
   }, []);
+
+  useEffect(() => {
+    const fetchLocation = async () => {
+      if (profile.address?.pincode?.length === 6 && isEditing) {
+        setLoadingPincode(true);
+        try {
+          const response = await axios.get(`https://api.postalpincode.in/pincode/${profile.address.pincode}`);
+          if (response.data[0].Status === 'Success') {
+            const { District, State } = response.data[0].PostOffice[0];
+            setProfile(prev => ({
+              ...prev,
+              address: {
+                ...prev.address,
+                city: District,
+                state: State
+              }
+            }));
+          }
+        } catch (error) {
+          console.error('Failed to fetch location from pincode:', error);
+        } finally {
+          setLoadingPincode(false);
+        }
+      }
+    };
+    fetchLocation();
+  }, [profile.address?.pincode, isEditing]);
 
   const getImageUrl = (url) => {
     if (!url) return null;
@@ -66,13 +101,18 @@ export default function Profile() {
         headers: { Authorization: `Bearer ${token}` }
       });
       const addr = response.data.address;
-      let formattedAddress = '';
+      let structuredAddress = { address: '', city: '', state: '', pincode: '' };
+      
       if (addr) {
         if (typeof addr === 'object') {
-          const parts = [addr.address, addr.city, addr.state, addr.pincode].filter(Boolean);
-          formattedAddress = parts.join(', ');
+          structuredAddress = {
+            address: addr.address || '',
+            city: addr.city || '',
+            state: addr.state || '',
+            pincode: addr.pincode || ''
+          };
         } else {
-          formattedAddress = addr;
+          structuredAddress.address = addr;
         }
       }
 
@@ -80,7 +120,7 @@ export default function Profile() {
         name: response.data.name || '',
         email: response.data.email || '',
         phone: response.data.phone || '',
-        address: formattedAddress,
+        address: structuredAddress,
         photo_url: response.data.photo_url || ''
       });
     } catch (error) {
@@ -274,21 +314,95 @@ export default function Profile() {
             </div>
 
             {/* Address */}
-            <div className="space-y-2">
-              <Label htmlFor="address" className="flex items-center gap-2">
+            <div className="space-y-4">
+              <Label className="flex items-center gap-2">
                 <MapPin className="h-4 w-4" />
-                Address
+                Address Details
               </Label>
-              <Textarea
-                id="address"
-                value={profile.address}
-                onChange={(e) => setProfile({ ...profile, address: e.target.value })}
-                disabled={!isEditing}
-                placeholder="Add your address"
-                className="bg-white/5 border-white/10"
-                rows={3}
-                data-testid="address-input"
-              />
+              
+              {!isEditing ? (
+                <div className="p-4 rounded-lg bg-white/5 border border-white/10">
+                  <p className="text-sm">
+                    {profile.address.address || 'No address added'}
+                    {(profile.address.city || profile.address.state || profile.address.pincode) && (
+                      <>
+                        <br />
+                        {[profile.address.city, profile.address.state, profile.address.pincode].filter(Boolean).join(', ')}
+                      </>
+                    )}
+                  </p>
+                </div>
+              ) : (
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div className="md:col-span-2 space-y-2">
+                    <Label htmlFor="address">Street Address</Label>
+                    <Textarea
+                      id="address"
+                      value={profile.address.address}
+                      onChange={(e) => setProfile({ 
+                        ...profile, 
+                        address: { ...profile.address, address: e.target.value } 
+                      })}
+                      placeholder="Street address, apartment, etc."
+                      className="bg-white/5 border-white/10"
+                      rows={2}
+                      data-testid="address-input"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="pincode">Pincode</Label>
+                    <div className="relative">
+                      <Input
+                        id="pincode"
+                        value={profile.address.pincode}
+                        onChange={(e) => setProfile({ 
+                          ...profile, 
+                          address: { ...profile.address, pincode: e.target.value } 
+                        })}
+                        placeholder="6-digit pincode"
+                        className="bg-white/5 border-white/10 pr-10"
+                        maxLength={6}
+                        data-testid="pincode-input"
+                      />
+                      {loadingPincode && (
+                        <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                          <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="city">City</Label>
+                    <AutocompleteInput
+                      id="city"
+                      value={profile.address.city}
+                      onChange={(e) => setProfile({ 
+                        ...profile, 
+                        address: { ...profile.address, city: e.target.value } 
+                      })}
+                      suggestions={MAJOR_INDIAN_CITIES}
+                      placeholder="City"
+                      className="bg-white/5 border-white/10"
+                      data-testid="city-input"
+                    />
+                  </div>
+                  <div className="space-y-2 md:col-span-2">
+                    <Label htmlFor="state">State</Label>
+                    <AutocompleteInput
+                      id="state"
+                      value={profile.address.state}
+                      onChange={(e) => setProfile({ 
+                        ...profile, 
+                        address: { ...profile.address, state: e.target.value } 
+                      })}
+                      suggestions={INDIAN_STATES}
+                      placeholder="State"
+                      className="bg-white/5 border-white/10"
+                      data-testid="state-input"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </motion.div>

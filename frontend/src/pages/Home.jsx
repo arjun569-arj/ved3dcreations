@@ -100,9 +100,6 @@ export default function Home() {
                   <ArrowRight className="ml-2 h-5 w-5" />
                 </Button>
                 
-                <div className="w-full sm:w-auto text-center px-6 py-3 rounded-full glass-morphic text-sm" data-testid="free-shipping-badge">
-                  <span className="text-accent font-semibold">Free Shipping</span> on orders ₹2000+
-                </div>
               </div>
             </motion.div>
 
@@ -182,7 +179,7 @@ export default function Home() {
                     <div className="group relative overflow-hidden rounded-2xl glass-morphic hover:border-primary/30 transition-all duration-500">
                       <div className="aspect-square overflow-hidden">
                         <img
-                          src={getImageUrl(categoryImages[category.slug] || 'https://images.unsplash.com/photo-1620062110593-4b3c37545aff')}
+                          src={getImageUrl(category.image || categoryImages[category.slug] || 'https://images.unsplash.com/photo-1620062110593-4b3c37545aff')}
                           alt={category.name}
                           className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
                         />

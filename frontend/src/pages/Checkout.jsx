@@ -1,18 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CreditCard, Wallet } from 'lucide-react';
+import { CreditCard, Wallet, ArrowLeft } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
+import { AutocompleteInput } from '../components/ui/autocomplete-input';
 import { Label } from '../components/ui/label';
 import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group';
 import { toast } from 'sonner';
 import axios from 'axios';
+import { INDIAN_STATES, MAJOR_INDIAN_CITIES } from '../lib/constants';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
-export default function Checkout() {
+export default function Checkout({ setCartCount }) {
   const [cart, setCart] = useState({ items: [] });
   const [products, setProducts] = useState({});
   const [paymentMethod, setPaymentMethod] = useState('razorpay');
@@ -26,6 +28,7 @@ export default function Checkout() {
     phone: ''
   });
   const [processing, setProcessing] = useState(false);
+  const [loadingPincode, setLoadingPincode] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -34,6 +37,30 @@ export default function Checkout() {
     loadRazorpayScript();
     fetchUserProfile();
   }, []);
+
+  useEffect(() => {
+    const fetchLocation = async () => {
+      if (shippingAddress.pincode.length === 6) {
+        setLoadingPincode(true);
+        try {
+          const response = await axios.get(`https://api.postalpincode.in/pincode/${shippingAddress.pincode}`);
+          if (response.data[0].Status === 'Success') {
+            const { District, State } = response.data[0].PostOffice[0];
+            setShippingAddress(prev => ({
+              ...prev,
+              city: District,
+              state: State
+            }));
+          }
+        } catch (error) {
+          console.error('Failed to fetch location from pincode:', error);
+        } finally {
+          setLoadingPincode(false);
+        }
+      }
+    };
+    fetchLocation();
+  }, [shippingAddress.pincode]);
 
   const fetchUserProfile = async () => {
     const token = localStorage.getItem('token');
@@ -107,15 +134,6 @@ export default function Checkout() {
     }
   };
 
-  const calculateTotal = () => {
-    const subtotal = cart.items?.reduce((total, item) => {
-      const product = products[item.product_id];
-      return total + (product?.price || 0) * item.quantity;
-    }, 0) || 0;
-    const shipping = subtotal >= 2000 ? 0 : 100;
-    return subtotal + shipping;
-  };
-
   const saveUserProfile = async () => {
     const token = localStorage.getItem('token');
     if (!token) return;
@@ -138,7 +156,7 @@ export default function Checkout() {
     const user = JSON.parse(localStorage.getItem('user'));
 
     const options = {
-      key: 'rzp_test_S1UT2SJhchEV7j',
+      key: settings.razorpay_key_id || 'rzp_test_S1UT2SJhchEV7j',
       amount: amount * 100,
       currency: 'INR',
       name: 'Ved3dCreations',
@@ -151,11 +169,13 @@ export default function Checkout() {
             {
               payment_status: 'paid',
               razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_order_id: response.razorpay_order_id
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_signature: response.razorpay_signature
             },
             { headers: { Authorization: `Bearer ${token}` } }
           );
           await saveUserProfile();
+          setCartCount(0);
           toast.success('Order placed successfully!');
           navigate('/orders');
         } catch (error) {
@@ -214,7 +234,7 @@ export default function Checkout() {
 
     setProcessing(true);
     const token = localStorage.getItem('token');
-    const totalAmount = calculateTotal();
+    const totalAmount = total;
 
     try {
       // Create backend order first (pending for Razorpay, Cash on Delivery for COD)
@@ -234,7 +254,11 @@ export default function Checkout() {
       if (paymentMethod === 'razorpay') {
         const razorpayOrderResponse = await axios.post(
           `${API}/orders/create-razorpay-order`,
-          { amount: totalAmount },
+          { 
+            amount: totalAmount,
+            items: cart.items,
+            shipping_address: shippingAddress
+          },
           { headers: { Authorization: `Bearer ${token}` } }
         );
         await handleRazorpayPayment(razorpayOrderResponse.data.id, backendOrderId, totalAmount);
@@ -249,7 +273,15 @@ export default function Checkout() {
     }
   };
 
-  const total = calculateTotal();
+  const subtotal = cart.items?.reduce((total, item) => {
+    const product = products[item.product_id];
+    return total + (product?.price || 0) * item.quantity;
+  }, 0) || 0;
+  
+  const isBangalore = shippingAddress.city?.toLowerCase().includes('bangalore') || shippingAddress.city?.toLowerCase().includes('bengaluru');
+  const shippingLimit = isBangalore ? 500 : 1500;
+  const shipping = subtotal >= shippingLimit ? 0 : 150;
+  const total = subtotal + shipping;
 
   return (
     <div className="min-h-screen pt-32 px-6 md:px-12 pb-20" data-testid="checkout-page">
@@ -259,6 +291,14 @@ export default function Checkout() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
         >
+          <Button 
+            variant="ghost" 
+            onClick={() => navigate('/cart')} 
+            className="mb-6 -ml-2 text-muted-foreground hover:text-white transition-colors flex items-center gap-2"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Cart
+          </Button>
           <h1 className="text-4xl md:text-5xl font-semibold tracking-tight mb-12" data-testid="checkout-title">Checkout</h1>
 
           <form onSubmit={handlePlaceOrder}>
@@ -303,10 +343,11 @@ export default function Checkout() {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="city">City</Label>
-                      <Input
+                      <AutocompleteInput
                         id="city"
                         value={shippingAddress.city}
                         onChange={(e) => setShippingAddress({ ...shippingAddress, city: e.target.value })}
+                        suggestions={MAJOR_INDIAN_CITIES}
                         className="bg-white/5 border-white/10"
                         required
                         data-testid="city-input"
@@ -314,10 +355,11 @@ export default function Checkout() {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="state">State</Label>
-                      <Input
+                      <AutocompleteInput
                         id="state"
                         value={shippingAddress.state}
                         onChange={(e) => setShippingAddress({ ...shippingAddress, state: e.target.value })}
+                        suggestions={INDIAN_STATES}
                         className="bg-white/5 border-white/10"
                         required
                         data-testid="state-input"
@@ -325,14 +367,22 @@ export default function Checkout() {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="pincode">Pincode</Label>
-                      <Input
-                        id="pincode"
-                        value={shippingAddress.pincode}
-                        onChange={(e) => setShippingAddress({ ...shippingAddress, pincode: e.target.value })}
-                        className="bg-white/5 border-white/10"
-                        required
-                        data-testid="pincode-input"
-                      />
+                      <div className="relative">
+                        <Input
+                          id="pincode"
+                          value={shippingAddress.pincode}
+                          onChange={(e) => setShippingAddress({ ...shippingAddress, pincode: e.target.value })}
+                          className="bg-white/5 border-white/10 pr-10"
+                          required
+                          data-testid="pincode-input"
+                          maxLength={6}
+                        />
+                        {loadingPincode && (
+                          <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                            <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -384,6 +434,28 @@ export default function Checkout() {
                       );
                     })}
                     
+                    <div className="pt-4 space-y-2 border-t border-white/10">
+                      <div className="flex justify-between text-sm text-muted-foreground">
+                        <span>Subtotal</span>
+                        <span>₹{subtotal.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between text-sm text-muted-foreground">
+                        <span>Shipping</span>
+                        <span>{shipping === 0 ? <span className="text-accent font-semibold">FREE</span> : `₹${shipping.toFixed(2)}`}</span>
+                      </div>
+                    </div>
+
+                    <div className="bg-white/5 rounded-xl p-4 border border-white/10 space-y-2">
+                      <p className="text-xs text-muted-foreground flex items-center gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-accent" />
+                        Free delivery in Bangalore above ₹500
+                      </p>
+                      <p className="text-xs text-muted-foreground flex items-center gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-accent" />
+                        Free delivery rest of India above ₹1500
+                      </p>
+                    </div>
+
                     <div className="pt-4 border-t border-white/10">
                       <div className="flex justify-between text-xl font-semibold">
                         <span>Total</span>

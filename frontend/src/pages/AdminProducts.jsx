@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Plus, Edit, Trash2, Package, Upload, X } from 'lucide-react';
+import { Plus, Edit, Trash2, Package, Upload, X, LayoutGrid } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
@@ -13,14 +14,40 @@ import axios from 'axios';
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
+function ImageModal({ isOpen, onClose, imageUrl, productName }) {
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="max-w-[90vw] md:max-w-[70vw] lg:max-w-[50vw] p-0 overflow-hidden bg-black/90 border-white/10">
+        <DialogTitle className="sr-only">
+          Enlarged view of {productName}
+        </DialogTitle>
+        <div className="relative w-full h-full flex items-center justify-center min-h-[50vh]">
+          <img
+            src={imageUrl}
+            alt={productName}
+            className="max-w-full max-h-[85vh] object-contain"
+          />
+          <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/80 to-transparent">
+            <p className="text-white text-center font-medium">{productName}</p>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function AdminProducts() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
-  const [isAddCategoryOpen, setIsAddCategoryOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [imageModal, setImageModal] = useState({
+    isOpen: false,
+    imageUrl: "",
+    productName: "",
+  });
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -28,9 +55,9 @@ export default function AdminProducts() {
     category_id: '',
     youtube_url: '',
     imageUrls: [''],
-    tags: ''
+    tags: '',
+    colors: ''
   });
-  const [categoryForm, setCategoryForm] = useState({ name: '', description: '' });
 
   useEffect(() => {
     fetchProducts();
@@ -114,14 +141,15 @@ export default function AdminProducts() {
           category_id: formData.category_id,
           youtube_url: formData.youtube_url,
           images: formData.imageUrls.filter(url => url.trim() !== ''),
-          tags: formData.tags.split(',').map(tag => tag.trim()).filter(tag => tag !== '')
+          tags: formData.tags.split(',').map(tag => tag.trim()).filter(tag => tag !== ''),
+          colors: formData.colors.split(',').map(color => color.trim()).filter(color => color !== '')
         },
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
       toast.success('Product added successfully!');
       setIsAddDialogOpen(false);
-      setFormData({ name: '', description: '', price: '', category_id: '', youtube_url: '', imageUrls: [''], tags: '' });
+      setFormData({ name: '', description: '', price: '', category_id: '', youtube_url: '', imageUrls: [''], tags: '', colors: '' });
       fetchProducts();
     } catch (error) {
       toast.error('Failed to add product');
@@ -142,7 +170,8 @@ export default function AdminProducts() {
           category_id: formData.category_id,
           youtube_url: formData.youtube_url,
           images: formData.imageUrls.filter(url => url.trim() !== ''),
-          tags: formData.tags.split(',').map(tag => tag.trim()).filter(tag => tag !== '')
+          tags: formData.tags.split(',').map(tag => tag.trim()).filter(tag => tag !== ''),
+          colors: formData.colors.split(',').map(color => color.trim()).filter(color => color !== '')
         },
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -171,23 +200,6 @@ export default function AdminProducts() {
     }
   };
 
-  const handleAddCategory = async (e) => {
-    e.preventDefault();
-    const token = localStorage.getItem('token');
-
-    try {
-      await axios.post(`${API}/categories`, categoryForm, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      toast.success('Category added successfully!');
-      setIsAddCategoryOpen(false);
-      setCategoryForm({ name: '', description: '' });
-      fetchCategories();
-    } catch (error) {
-      toast.error('Failed to add category');
-    }
-  };
-
   const openEditDialog = (product) => {
     setEditingProduct(product);
     setFormData({
@@ -197,7 +209,8 @@ export default function AdminProducts() {
       category_id: product.category_id,
       youtube_url: product.youtube_url || '',
       imageUrls: product.images || [''],
-      tags: (product.tags || []).join(', ')
+      tags: (product.tags || []).join(', '),
+      colors: (product.colors || []).join(', ')
     });
     setIsEditDialogOpen(true);
   };
@@ -231,45 +244,12 @@ export default function AdminProducts() {
               <p className="text-muted-foreground">Add, edit, or remove products</p>
             </div>
             <div className="flex gap-4">
-              <Dialog open={isAddCategoryOpen} onOpenChange={setIsAddCategoryOpen}>
-                <DialogTrigger asChild>
-                  <Button className="rounded-full bg-accent hover:bg-accent/90" data-testid="add-category-button">
-                    <Plus className="mr-2 h-5 w-5" />
-                    Add Category
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="bg-card border-white/10">
-                  <DialogHeader>
-                    <DialogTitle>Add New Category</DialogTitle>
-                  </DialogHeader>
-                  <form onSubmit={handleAddCategory} className="space-y-4" data-testid="add-category-form">
-                    <div className="space-y-2">
-                      <Label htmlFor="cat-name">Category Name</Label>
-                      <Input
-                        id="cat-name"
-                        value={categoryForm.name}
-                        onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
-                        className="bg-white/5 border-white/10"
-                        required
-                        data-testid="category-name-input"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="cat-desc">Description</Label>
-                      <Input
-                        id="cat-desc"
-                        value={categoryForm.description}
-                        onChange={(e) => setCategoryForm({ ...categoryForm, description: e.target.value })}
-                        className="bg-white/5 border-white/10"
-                        data-testid="category-description-input"
-                      />
-                    </div>
-                    <Button type="submit" className="w-full rounded-full bg-primary" data-testid="submit-category-button">
-                      Add Category
-                    </Button>
-                  </form>
-                </DialogContent>
-              </Dialog>
+              <Button asChild className="rounded-full bg-accent hover:bg-accent/90" data-testid="manage-categories-button">
+                <Link to="/admin/categories">
+                  <LayoutGrid className="mr-2 h-5 w-5" />
+                  Manage Categories
+                </Link>
+              </Button>
 
               <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
                 <DialogTrigger asChild>
@@ -357,6 +337,17 @@ export default function AdminProducts() {
                       />
                     </div>
                     <div className="space-y-2">
+                      <Label htmlFor="colors">Available Colours (comma separated)</Label>
+                      <Input
+                        id="colors"
+                        value={formData.colors}
+                        onChange={(e) => setFormData({ ...formData, colors: e.target.value })}
+                        className="bg-white/5 border-white/10"
+                        placeholder="Red, Blue, Green, Multi-color"
+                        data-testid="product-colors-input"
+                      />
+                    </div>
+                    <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <Label>Product Images (URLs)</Label>
                         <div className="flex gap-2">
@@ -409,9 +400,18 @@ export default function AdminProducts() {
                   className="glass-morphic rounded-2xl overflow-hidden"
                   data-testid={`product-${product.id}`}
                 >
-                  <div className="aspect-square bg-muted/20 overflow-hidden">
+                  <div className="aspect-square bg-muted/20 overflow-hidden cursor-zoom-in">
                     {product.images && product.images.length > 0 ? (
-                      <img src={getImageUrl(product.images[0])} alt={product.name} className="w-full h-full object-cover" />
+                      <img 
+                        src={getImageUrl(product.images[0])} 
+                        alt={product.name} 
+                        className="w-full h-full object-cover hover:scale-110 transition-transform duration-500" 
+                        onClick={() => setImageModal({
+                          isOpen: true,
+                          imageUrl: getImageUrl(product.images[0]),
+                          productName: product.name,
+                        })}
+                      />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center">
                         <Package className="h-16 w-16 text-muted-foreground" />
@@ -523,6 +523,17 @@ export default function AdminProducts() {
               />
             </div>
             <div className="space-y-2">
+              <Label htmlFor="edit-colors">Available Colours (comma separated)</Label>
+              <Input
+                id="edit-colors"
+                value={formData.colors}
+                onChange={(e) => setFormData({ ...formData, colors: e.target.value })}
+                className="bg-white/5 border-white/10"
+                placeholder="Red, Blue, Green, Multi-color"
+                data-testid="edit-product-colors-input"
+              />
+            </div>
+            <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label>Product Images (URLs)</Label>
                 <div className="flex gap-2">
@@ -561,6 +572,13 @@ export default function AdminProducts() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ImageModal
+        isOpen={imageModal.isOpen}
+        onClose={() => setImageModal({ ...imageModal, isOpen: false })}
+        imageUrl={imageModal.imageUrl}
+        productName={imageModal.productName}
+      />
     </div>
   );
 }
