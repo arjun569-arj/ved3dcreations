@@ -5,7 +5,7 @@ import { Button } from './ui/button';
 import { toast } from 'sonner';
 import { ThemeToggle } from './ThemeToggle';
 import { motion, AnimatePresence } from 'framer-motion';
-import { adminApi } from '../lib/api';
+import { adminApi, publicApi } from '../lib/api';
 
 import { useApp } from '../context/AppContext';
 
@@ -22,7 +22,7 @@ export default function Navbar() {
 
   const fetchSettings = async () => {
     try {
-      const response = await adminApi.getSettings();
+      const response = await publicApi.getSettings();
       setSettings(response.data);
     } catch (error) {
       console.error('Failed to fetch settings:', error);

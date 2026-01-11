@@ -54,6 +54,10 @@ export const productApi = {
   getHeroImages: () => api.get('/hero-images'),
 };
 
+export const publicApi = {
+  getSettings: () => api.get('/settings'),
+};
+
 export const cartApi = {
   get: () => api.get('/cart'),
   addItem: (data) => api.post('/cart', data),
