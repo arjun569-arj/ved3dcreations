@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ved3dcreations.com/sitemap.xml
