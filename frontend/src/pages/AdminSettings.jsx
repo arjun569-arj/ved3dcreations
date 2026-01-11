@@ -103,7 +103,7 @@ export default function AdminSettings() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
         >
-          <div className="flex items-center justify-between mb-12">
+          <div className="flex flex-col md:flex-row md:items-center justify-between mb-12 gap-6">
             <div>
               <h1 className="text-4xl md:text-5xl font-semibold tracking-tight mb-4">Settings</h1>
               <p className="text-base md:text-lg text-muted-foreground">Configure store-wide options</p>
@@ -111,7 +111,7 @@ export default function AdminSettings() {
             <Button 
               onClick={handleSave} 
               disabled={saving}
-              className="rounded-full px-8 py-6 bg-primary hover:bg-primary/90 text-white shadow-[0_0_20px_rgba(139,92,246,0.3)] hover:shadow-[0_0_30px_rgba(139,92,246,0.5)] transition-all duration-300"
+              className="rounded-full px-8 py-6 bg-primary hover:bg-primary/90 text-white shadow-[0_0_20px_rgba(139,92,246,0.3)] hover:shadow-[0_0_30px_rgba(139,92,246,0.5)] transition-all duration-300 w-fit"
             >
               {saving ? 'Saving...' : (
                 <span className="flex items-center gap-2">
@@ -123,8 +123,8 @@ export default function AdminSettings() {
           </div>
 
           <div className="space-y-6">
-            <div className="glass-morphic rounded-2xl p-8 border border-white/10">
-              <div className="flex items-center justify-between mb-6">
+            <div className="glass-morphic rounded-2xl p-6 md:p-8 border border-white/10">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
                 <div className="flex items-center gap-4">
                   <div className="h-12 w-12 rounded-2xl bg-primary/10 flex items-center justify-center">
                     <Megaphone className="h-6 w-6 text-primary" />
@@ -152,8 +152,8 @@ export default function AdminSettings() {
               </div>
             </div>
 
-            <div className="glass-morphic rounded-2xl p-8 border border-white/10">
-              <div className="flex items-center justify-between">
+            <div className="glass-morphic rounded-2xl p-6 md:p-8 border border-white/10">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                   <div className="h-12 w-12 rounded-2xl bg-primary/10 flex items-center justify-center">
                     <CreditCard className="h-6 w-6 text-primary" />
@@ -171,7 +171,7 @@ export default function AdminSettings() {
               </div>
             </div>
 
-            <div className="glass-morphic rounded-2xl p-8 border border-white/10">
+            <div className="glass-morphic rounded-2xl p-6 md:p-8 border border-white/10">
               <div className="flex items-center gap-4 mb-8">
                 <div className="h-12 w-12 rounded-2xl bg-primary/10 flex items-center justify-center">
                   <Lock className="h-6 w-6 text-primary" />

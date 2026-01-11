@@ -73,6 +73,7 @@ export default function Products() {
   useEffect(() => {
     const delayDebounceFn = setTimeout(() => {
       fetchProducts();
+      window.scrollTo(0, 0);
     }, 300);
 
     return () => clearTimeout(delayDebounceFn);
@@ -136,7 +137,7 @@ export default function Products() {
                   initial={{ opacity: 0, scale: 0.95 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ duration: 0.5, delay: index * 0.1 }}
-                  onClick={() => navigate(`/products/${product.id}`)}
+                  onClick={() => navigate(`/products/${product.slug}`)}
                   className="relative group cursor-pointer"
                 >
                   <div className="absolute -inset-0.5 bg-gradient-to-r from-primary to-accent rounded-2xl blur opacity-20 group-hover:opacity-40 transition duration-500" />
@@ -242,7 +243,7 @@ export default function Products() {
                 initial={{ opacity: 0, y: 30 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: index * 0.1 }}
-                onClick={() => navigate(`/products/${product.id}`)}
+                onClick={() => navigate(`/products/${product.slug}`)}
                 className="cursor-pointer"
                 data-testid={`product-card-${product.id}`}
               >

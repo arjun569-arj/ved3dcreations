@@ -168,7 +168,7 @@ export default function AdminHero() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
         >
-          <div className="flex items-center justify-between mb-12">
+          <div className="flex flex-col md:flex-row md:items-center justify-between mb-12 gap-6">
             <div>
               <h1 className="text-4xl md:text-5xl font-semibold tracking-tight mb-2" data-testid="hero-title">Manage Hero Images</h1>
               <p className="text-muted-foreground">Add, edit, or remove images displayed in the home page carousel</p>
@@ -176,12 +176,12 @@ export default function AdminHero() {
             
             <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
               <DialogTrigger asChild>
-                <Button className="rounded-full bg-primary hover:bg-primary/90" data-testid="add-hero-button">
+                <Button className="rounded-full bg-primary hover:bg-primary/90 w-fit" data-testid="add-hero-button">
                   <Plus className="mr-2 h-5 w-5" />
                   Add Image
                 </Button>
               </DialogTrigger>
-              <DialogContent className="bg-card border-white/10">
+              <DialogContent className="bg-card border-white/10 max-w-2xl max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle>Add New Hero Image</DialogTitle>
                 </DialogHeader>
@@ -299,7 +299,7 @@ export default function AdminHero() {
       </div>
 
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent className="bg-card border-white/10">
+        <DialogContent className="bg-card border-white/10 max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit Hero Image</DialogTitle>
           </DialogHeader>

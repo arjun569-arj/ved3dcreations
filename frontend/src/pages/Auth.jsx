@@ -7,11 +7,13 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { toast } from 'sonner';
 import axios from 'axios';
+import { useApp } from '../context/AppContext';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
-export default function Auth({ setUser }) {
+export default function Auth() {
+  const { login } = useApp();
   const [isLogin, setIsLogin] = useState(true);
   const [formData, setFormData] = useState({
     email: '',
@@ -32,9 +34,9 @@ export default function Auth({ setUser }) {
         : formData;
       const response = await axios.post(`${API}${endpoint}`, payload);
       
-      localStorage.setItem('token', response.data.token);
-      localStorage.setItem('user', JSON.stringify(response.data.user));
-      setUser(response.data.user);
+      if (isLogin) {
+        login(response.data.user, response.data.token);
+      }
       
       toast.success(isLogin ? 'Logged in successfully!' : 'Account created successfully!');
       navigate('/');

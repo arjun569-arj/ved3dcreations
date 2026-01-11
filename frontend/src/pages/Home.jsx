@@ -3,10 +3,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowRight, Box, Sparkles } from 'lucide-react';
 import { Button } from '../components/ui/button';
-import axios from 'axios';
+import { Skeleton } from '../components/ui/skeleton';
+import { productApi } from '../lib/api';
+import SEO from '../components/SEO';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
 
 const getImageUrl = (url) => {
   if (!url) return null;
@@ -18,40 +19,27 @@ export default function Home() {
   const [categories, setCategories] = useState([]);
   const [heroImages, setHeroImages] = useState([]);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
   useEffect(() => {
-    fetchCategories();
-    fetchHeroImages();
+    const fetchData = async () => {
+      setLoading(true);
+      try {
+        const [categoriesRes, heroRes] = await Promise.all([
+          productApi.getCategories(),
+          productApi.getHeroImages()
+        ]);
+        setCategories(categoriesRes.data);
+        setHeroImages(heroRes.data);
+      } catch (error) {
+        console.error('Failed to fetch home data:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
   }, []);
-
-  useEffect(() => {
-    if (heroImages.length > 0) {
-      const interval = setInterval(() => {
-        setCurrentImageIndex((prevIndex) => (prevIndex + 1) % heroImages.length);
-      }, 5000); // Change image every 5 seconds
-
-      return () => clearInterval(interval);
-    }
-  }, [heroImages]);
-
-  const fetchCategories = async () => {
-    try {
-      const response = await axios.get(`${API}/categories`);
-      setCategories(response.data);
-    } catch (error) {
-      console.error('Failed to fetch categories:', error);
-    }
-  };
-
-  const fetchHeroImages = async () => {
-    try {
-      const response = await axios.get(`${API}/hero-images`);
-      setHeroImages(response.data);
-    } catch (error) {
-      console.error('Failed to fetch hero images:', error);
-    }
-  };
 
   const categoryImages = {
     'keychains': 'https://images.unsplash.com/photo-1678081624272-f41898308070?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDN8MHwxfHNlYXJjaHwyfHxjdXRlJTIwM2QlMjBwcmludGVkJTIwa2V5Y2hhaW4lMjBjaGFyYWN0ZXJ8ZW58MHx8fHwxNzY3ODk2MTI4fDA&ixlib=rb-4.1.0&q=85',
@@ -63,6 +51,7 @@ export default function Home() {
 
   return (
     <div className="min-h-screen pt-28 md:pt-32" data-testid="home-page">
+      <SEO title="Home" description="Explore our curated collection of 3D printed masterpieces, from functional accessories to decorative marvels." />
       <section className="relative min-h-[90vh] flex items-center overflow-hidden" data-testid="hero-section">
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.15), transparent 70%)' }} />
         
@@ -165,7 +154,15 @@ export default function Home() {
           </motion.div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {categories.length > 0 ? (
+            {loading ? (
+              // Skeleton Loaders
+              [...Array(6)].map((_, i) => (
+                <div key={i} className="space-y-4">
+                  <Skeleton className="aspect-square rounded-2xl w-full" />
+                  <Skeleton className="h-8 w-3/4 mx-auto" />
+                </div>
+              ))
+            ) : categories.length > 0 ? (
               categories.map((category, index) => (
                 <motion.div
                   key={category.id}
@@ -182,6 +179,7 @@ export default function Home() {
                           src={getImageUrl(category.image || categoryImages[category.slug] || 'https://images.unsplash.com/photo-1620062110593-4b3c37545aff')}
                           alt={category.name}
                           className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                          loading="lazy"
                         />
                       </div>
                       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent flex items-end p-6">

@@ -142,19 +142,19 @@ export default function AdminCategories() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
         >
-          <div className="flex items-center justify-between mb-12">
+          <div className="flex flex-col md:flex-row md:items-center justify-between mb-12 gap-6">
             <div>
               <h1 className="text-4xl md:text-5xl font-semibold tracking-tight mb-2">Manage Categories</h1>
               <p className="text-muted-foreground">Add, edit, or remove product categories</p>
             </div>
             <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
               <DialogTrigger asChild>
-                <Button className="rounded-full bg-primary hover:bg-primary/90">
+                <Button className="rounded-full bg-primary hover:bg-primary/90 w-fit">
                   <Plus className="mr-2 h-5 w-5" />
                   Add Category
                 </Button>
               </DialogTrigger>
-              <DialogContent className="bg-card border-white/10">
+              <DialogContent className="bg-card border-white/10 max-w-2xl max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle>Add New Category</DialogTitle>
                 </DialogHeader>
@@ -181,7 +181,7 @@ export default function AdminCategories() {
                   </div>
                   <div className="space-y-2">
                     <Label>Category Image</Label>
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                       {formData.image && (
                         <div className="relative h-20 w-20 rounded-lg overflow-hidden border border-white/10">
                           <img src={getImageUrl(formData.image)} alt="Preview" className="h-full w-full object-cover" />
@@ -268,7 +268,7 @@ export default function AdminCategories() {
       </div>
 
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent className="bg-card border-white/10">
+        <DialogContent className="bg-card border-white/10 max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit Category</DialogTitle>
           </DialogHeader>

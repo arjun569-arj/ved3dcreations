@@ -45,7 +45,7 @@ function ImageModal({ isOpen, onClose, imageUrl, productName }) {
 }
 
 export default function ProductDetail({ setCartCount }) {
-  const { id } = useParams();
+  const { slug } = useParams();
   const navigate = useNavigate();
   const [product, setProduct] = useState(null);
   const [reviews, setReviews] = useState([]);
@@ -65,15 +65,23 @@ export default function ProductDetail({ setCartCount }) {
   useEffect(() => {
     fetchProduct();
     fetchReviews();
-  }, [id]);
+  }, [slug]);
 
   const fetchProduct = async () => {
     try {
-      const response = await axios.get(`${API}/products/${id}`);
+      // Try to fetch by slug first
+      const response = await axios.get(`${API}/products/slug/${slug}`);
       setProduct(response.data);
     } catch (error) {
-      toast.error('Product not found');
-      navigate('/products');
+      try {
+        // Fallback to fetch by ID if slug fetch fails
+        // This handles cases where the link might still be using the UUID
+        const response = await axios.get(`${API}/products/${slug}`);
+        setProduct(response.data);
+      } catch (innerError) {
+        toast.error('Product not found');
+        navigate('/products');
+      }
     } finally {
       setLoading(false);
     }
@@ -81,10 +89,17 @@ export default function ProductDetail({ setCartCount }) {
 
   const fetchReviews = async () => {
     try {
-      const response = await axios.get(`${API}/products/${id}/reviews`);
+      // Try to fetch reviews by slug
+      const response = await axios.get(`${API}/products/slug/${slug}/reviews`);
       setReviews(response.data);
     } catch (error) {
-      console.error('Failed to fetch reviews:', error);
+      try {
+        // Fallback to fetch reviews by ID
+        const response = await axios.get(`${API}/products/${slug}/reviews`);
+        setReviews(response.data);
+      } catch (innerError) {
+        console.error('Failed to fetch reviews:', innerError);
+      }
     }
   };
 

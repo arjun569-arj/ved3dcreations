@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, status, UploadFile, File, Request, BackgroundTasks
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, status, UploadFile, File, Request, BackgroundTasks, Response
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
@@ -252,6 +252,7 @@ class Product(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
+    slug: str
     description: str
     price: float
     category_id: str
@@ -361,6 +362,14 @@ def hash_password(password: str) -> str:
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
+
+def generate_slug(name: str) -> str:
+    # Convert to lowercase, replace spaces with hyphens, remove non-alphanumeric except hyphens
+    slug = name.lower().strip().replace(" ", "-")
+    slug = re.sub(r'[^a-z0-9-]', '', slug)
+    # Remove multiple consecutive hyphens
+    slug = re.sub(r'-+', '-', slug)
+    return slug
 
 def create_token(user_id: str, email: str, is_admin: bool = False) -> str:
     payload = {
@@ -627,6 +636,7 @@ async def notify_subscribers(product: Product):
 async def create_product(product_data: ProductCreate, background_tasks: BackgroundTasks):
     product = Product(
         name=product_data.name,
+        slug=generate_slug(product_data.name),
         description=product_data.description,
         price=product_data.price,
         category_id=product_data.category_id,
@@ -704,6 +714,18 @@ async def get_product(product_id: str):
         product["created_at"] = datetime.fromisoformat(product["created_at"])
     return product
 
+@api_router.get("/products/slug/{slug}", response_model=Product)
+async def get_product_by_slug(slug: str):
+    product = await db.products.find_one({"slug": slug}, {"_id": 0})
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    
+    await attach_ratings_to_products([product])
+    
+    if isinstance(product.get("created_at"), str):
+        product["created_at"] = datetime.fromisoformat(product["created_at"])
+    return product
+
 @api_router.post("/products/{product_id}/reviews")
 async def create_review(product_id: str, review_data: ReviewCreate, current_user: dict = Depends(get_current_user)):
     # Check if product exists
@@ -747,6 +769,19 @@ async def create_review(product_id: str, review_data: ReviewCreate, current_user
     await db.reviews.insert_one(doc)
     return review
 
+@api_router.get("/products/slug/{slug}/reviews", response_model=List[Review])
+async def get_product_reviews_by_slug(slug: str):
+    product = await db.products.find_one({"slug": slug}, {"id": 1})
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    
+    product_id = product["id"]
+    reviews = await db.reviews.find({"product_id": product_id}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    for review in reviews:
+        if isinstance(review.get("created_at"), str):
+            review["created_at"] = datetime.fromisoformat(review["created_at"])
+    return reviews
+
 @api_router.get("/products/{product_id}/reviews", response_model=List[Review])
 async def get_product_reviews(product_id: str):
     reviews = await db.reviews.find({"product_id": product_id}, {"_id": 0}).sort("created_at", -1).to_list(1000)
@@ -762,6 +797,9 @@ async def update_product(product_id: str, product_data: ProductCreate):
         raise HTTPException(status_code=404, detail="Product not found")
     
     update_data = product_data.model_dump(exclude_unset=True)
+    if "name" in update_data:
+        update_data["slug"] = generate_slug(update_data["name"])
+        
     await db.products.update_one({"id": product_id}, {"$set": update_data})
     return {"message": "Product updated"}
 
@@ -1785,6 +1823,41 @@ async def reset_password(reset_data: dict):
     )
     
     return {"message": "Password reset successfully"}
+
+@api_router.get("/sitemap.xml")
+async def get_sitemap():
+    base_url = "https://ved3dcreations.com"
+    
+    # Core pages
+    urls = [
+        {"loc": f"{base_url}/", "priority": "1.0"},
+        {"loc": f"{base_url}/products", "priority": "0.9"},
+        {"loc": f"{base_url}/contact", "priority": "0.6"},
+    ]
+    
+    # Product pages
+    products = await db.products.find({}, {"slug": 1}).to_list(1000)
+    for product in products:
+        if product.get("slug"):
+            urls.append({"loc": f"{base_url}/products/{product['slug']}", "priority": "0.8"})
+            
+    # Category filter pages
+    categories = await db.categories.find({}, {"id": 1}).to_list(100)
+    for category in categories:
+        urls.append({"loc": f"{base_url}/products?category={category['id']}", "priority": "0.7"})
+        
+    xml_content = '<?xml version="1.0" encoding="UTF-8"?>\n'
+    xml_content += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    
+    for url in urls:
+        xml_content += '  <url>\n'
+        xml_content += f'    <loc>{url["loc"]}</loc>\n'
+        xml_content += f'    <priority>{url["priority"]}</priority>\n'
+        xml_content += '  </url>\n'
+        
+    xml_content += '</urlset>'
+    
+    return Response(content=xml_content, media_type="application/xml")
 
 app.include_router(api_router)
 

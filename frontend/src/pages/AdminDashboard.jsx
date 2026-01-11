@@ -3,10 +3,8 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Users, ShoppingBag, Package, IndianRupee, ArrowRight, Image as ImageIcon, Settings, LayoutGrid, BarChart3 } from 'lucide-react';
 import { Button } from '../components/ui/button';
-import axios from 'axios';
-
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+import { Skeleton } from '../components/ui/skeleton';
+import { adminApi } from '../lib/api';
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState({
@@ -15,20 +13,21 @@ export default function AdminDashboard() {
     total_products: 0,
     total_revenue: 0
   });
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     fetchStats();
   }, []);
 
   const fetchStats = async () => {
-    const token = localStorage.getItem('token');
+    setLoading(true);
     try {
-      const response = await axios.get(`${API}/admin/stats`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const response = await adminApi.getStats();
       setStats(response.data);
     } catch (error) {
       console.error('Failed to fetch stats:', error);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -65,7 +64,11 @@ export default function AdminDashboard() {
                       <stat.icon className={`h-8 w-8 ${stat.color}`} />
                       <ArrowRight className="h-5 w-5 text-muted-foreground group-hover:text-primary transition-colors duration-300" />
                     </div>
-                    <p className="text-3xl font-bold mb-1" data-testid={`stat-value-${stat.title.toLowerCase().replace(' ', '-')}`}>{stat.value}</p>
+                    {loading ? (
+                      <Skeleton className="h-9 w-24 mb-1" />
+                    ) : (
+                      <p className="text-3xl font-bold mb-1" data-testid={`stat-value-${stat.title.toLowerCase().replace(' ', '-')}`}>{stat.value}</p>
+                    )}
                     <p className="text-sm text-muted-foreground">{stat.title}</p>
                   </div>
                 </Link>

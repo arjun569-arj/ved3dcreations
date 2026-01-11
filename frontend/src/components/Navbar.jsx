@@ -5,12 +5,12 @@ import { Button } from './ui/button';
 import { toast } from 'sonner';
 import { ThemeToggle } from './ThemeToggle';
 import { motion, AnimatePresence } from 'framer-motion';
-import axios from 'axios';
+import { adminApi } from '../lib/api';
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+import { useApp } from '../context/AppContext';
 
-export default function Navbar({ user, setUser, cartCount }) {
+export default function Navbar() {
+  const { user, logout, cartCount } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -22,7 +22,7 @@ export default function Navbar({ user, setUser, cartCount }) {
 
   const fetchSettings = async () => {
     try {
-      const response = await axios.get(`${API}/settings`);
+      const response = await adminApi.getSettings();
       setSettings(response.data);
     } catch (error) {
       console.error('Failed to fetch settings:', error);
@@ -30,10 +30,7 @@ export default function Navbar({ user, setUser, cartCount }) {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    setUser(null);
-    toast.success('Logged out successfully');
+    logout();
     navigate('/');
     setIsMenuOpen(false);
   };

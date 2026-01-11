@@ -23,49 +23,14 @@ import AdminSettings from './pages/AdminSettings';
 import AdminAnalytics from './pages/AdminAnalytics';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
+import ScrollToTop from './components/ScrollToTop';
 import { Toaster } from './components/ui/sonner';
 import { ThemeProvider } from './components/ThemeProvider';
 
+import { useApp } from './context/AppContext';
+
 function App() {
-  const [user, setUser] = useState(null);
-  const [cartCount, setCartCount] = useState(0);
-  const [isAuthChecking, setIsAuthChecking] = useState(true);
-
-  useEffect(() => {
-    // Check for existing session on app load
-    const token = localStorage.getItem('token');
-    const userData = localStorage.getItem('user');
-    if (token && userData) {
-      try {
-        const parsedUser = JSON.parse(userData);
-        setUser(parsedUser);
-        
-        // Load cart count if user is not admin
-        if (!parsedUser.is_admin) {
-          loadCartCount(token);
-        }
-      } catch (error) {
-        console.error('Failed to parse user data:', error);
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-      }
-    }
-    setIsAuthChecking(false);
-  }, []);
-
-  const loadCartCount = async (token) => {
-    try {
-      const response = await fetch(`${process.env.REACT_APP_BACKEND_URL}/api/cart`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setCartCount(data.items?.length || 0);
-      }
-    } catch (error) {
-      console.error('Failed to load cart count:', error);
-    }
-  };
+  const { user, setUser, cartCount, setCartCount, loading: isAuthChecking } = useApp();
 
   const ProtectedRoute = ({ children, adminOnly = false }) => {
     // Show loading state while checking authentication
@@ -93,20 +58,21 @@ function App() {
     <ThemeProvider defaultTheme="dark">
       <div className="App min-h-screen bg-background text-foreground">
         <BrowserRouter>
-          <Navbar user={user} setUser={setUser} cartCount={cartCount} />
+          <ScrollToTop />
+          <Navbar />
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/products" element={<Products />} />
-            <Route path="/products/:id" element={<ProductDetail setCartCount={setCartCount} />} />
+            <Route path="/products/:slug" element={<ProductDetail />} />
             <Route path="/contact" element={<Contact />} />
-            <Route path="/cart" element={<ProtectedRoute><Cart setCartCount={setCartCount} /></ProtectedRoute>} />
-            <Route path="/checkout" element={<ProtectedRoute><Checkout setCartCount={setCartCount} /></ProtectedRoute>} />
+            <Route path="/cart" element={<ProtectedRoute><Cart /></ProtectedRoute>} />
+            <Route path="/checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
             <Route path="/orders" element={<ProtectedRoute><Orders /></ProtectedRoute>} />
             <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-            <Route path="/login" element={<Auth setUser={setUser} />} />
+            <Route path="/login" element={<Auth />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
-            <Route path="/admin/login" element={<AdminLogin setUser={setUser} />} />
+            <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin" element={<ProtectedRoute adminOnly><AdminDashboard /></ProtectedRoute>} />
             <Route path="/admin/products" element={<ProtectedRoute adminOnly><AdminProducts /></ProtectedRoute>} />
             <Route path="/admin/categories" element={<ProtectedRoute adminOnly><AdminCategories /></ProtectedRoute>} />

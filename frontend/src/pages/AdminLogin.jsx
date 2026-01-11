@@ -7,11 +7,13 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { toast } from 'sonner';
 import axios from 'axios';
+import { useApp } from '../context/AppContext';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
-export default function AdminLogin({ setUser }) {
+export default function AdminLogin() {
+  const { login } = useApp();
   const [credentials, setCredentials] = useState({
     email: '',
     password: ''
@@ -31,9 +33,7 @@ export default function AdminLogin({ setUser }) {
         return;
       }
 
-      localStorage.setItem('token', response.data.token);
-      localStorage.setItem('user', JSON.stringify(response.data.user));
-      setUser(response.data.user);
+      login(response.data.user, response.data.token);
       
       toast.success('Admin logged in successfully!');
       navigate('/admin');
