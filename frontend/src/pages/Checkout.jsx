@@ -156,7 +156,7 @@ export default function Checkout({ setCartCount }) {
     const user = JSON.parse(localStorage.getItem('user'));
 
     const options = {
-      key: settings.razorpay_key_id || 'rzp_test_S1UT2SJhchEV7j',
+      key: settings.razorpay_key_id,
       amount: amount * 100,
       currency: 'INR',
       name: 'Ved3dCreations',

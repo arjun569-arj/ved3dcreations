@@ -65,6 +65,38 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://ved3dcreations.com/products/asanoha-remote-control-holder</loc>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://ved3dcreations.com/products/nike-hoodie-pen-holder</loc>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://ved3dcreations.com/products/triple-remote-control-holder</loc>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://ved3dcreations.com/products/phone-stand</loc>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://ved3dcreations.com/products/bugatti-tourbillon-seat-phone-stand</loc>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://ved3dcreations.com/products/abstract-meditative-balance-sculpture</loc>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://ved3dcreations.com/products/cable-organizer-box-cable-winder</loc>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://ved3dcreations.com/products/cat-shaped-phone-stand</loc>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://ved3dcreations.com/products?category=keychains</loc>
     <priority>0.7</priority>
   </url>
@@ -94,6 +126,14 @@
   </url>
   <url>
     <loc>https://ved3dcreations.com/products?category=remote-stand</loc>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://ved3dcreations.com/products?category=pen-stands</loc>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://ved3dcreations.com/products?category=home-decor</loc>
     <priority>0.7</priority>
   </url>
 </urlset>

@@ -3,31 +3,36 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 ROOT_DIR = Path(__file__).parent.parent.parent
-load_dotenv(ROOT_DIR / '.env')
+env_path = ROOT_DIR / '.env'
+loaded = load_dotenv(env_path, override=True)
+print(f"DEBUG: Loading .env from {env_path}, success: {loaded}")
+print(f"DEBUG: RAZORPAY_KEY_ID from env: {os.environ.get('RAZORPAY_KEY_ID')}")
 
 class Settings:
     PROJECT_NAME: str = "Ved3D Creations"
-    JWT_SECRET: str = os.environ.get('JWT_SECRET', 'your-secret-key-change-in-production')
-    JWT_ALGORITHM: str = "HS256"
-    JWT_EXPIRATION_HOURS: int = 24
     
-    MONGO_URL: str = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
-    DB_NAME: str = os.environ.get('DB_NAME', 'test_database')
-    
-    CLOUDINARY_CLOUD_NAME: str = os.environ.get('CLOUDINARY_CLOUD_NAME')
-    CLOUDINARY_API_KEY: str = os.environ.get('CLOUDINARY_API_KEY')
-    CLOUDINARY_API_SECRET: str = os.environ.get('CLOUDINARY_API_SECRET')
-    
-    RAZORPAY_KEY_ID: str = os.environ.get('RAZORPAY_KEY_ID', 'rzp_test_dummy')
-    RAZORPAY_KEY_SECRET: str = os.environ.get('RAZORPAY_KEY_SECRET', 'dummy_secret')
-    
-    MAILTRAP_API_KEY: str = os.environ.get('MAILTRAP_API_KEY')
-    
-    # Sitemap settings
-    BASE_URL: str = os.environ.get('BASE_URL', 'https://ved3dcreations.com')
-    
-    # Rate limit settings
-    RATE_LIMIT_MAX_REQUESTS: int = 10
-    RATE_LIMIT_WINDOW_SECONDS: int = 60
-    
+    def __init__(self):
+        self.JWT_SECRET = os.environ.get('JWT_SECRET', 'your-secret-key-change-in-production')
+        self.JWT_ALGORITHM = "HS256"
+        self.JWT_EXPIRATION_HOURS = 24
+        
+        self.MONGO_URL = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
+        self.DB_NAME = os.environ.get('DB_NAME', 'test_database')
+        
+        self.CLOUDINARY_CLOUD_NAME = os.environ.get('CLOUDINARY_CLOUD_NAME')
+        self.CLOUDINARY_API_KEY = os.environ.get('CLOUDINARY_API_KEY')
+        self.CLOUDINARY_API_SECRET = os.environ.get('CLOUDINARY_API_SECRET')
+        
+        self.RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', 'rzp_test_dummy')
+        self.RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET', 'dummy_secret')
+        
+        self.MAILTRAP_API_KEY = os.environ.get('MAILTRAP_API_KEY')
+        
+        # Sitemap settings
+        self.BASE_URL = os.environ.get('BASE_URL', 'https://ved3dcreations.com')
+        
+        # Rate limit settings
+        self.RATE_LIMIT_MAX_REQUESTS = 10
+        self.RATE_LIMIT_WINDOW_SECONDS = 60
+
 settings = Settings()
