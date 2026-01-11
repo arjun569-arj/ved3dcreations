@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 @router.get("/orders", dependencies=[Depends(get_admin_user)])
 async def get_all_orders(status: Optional[str] = None):
-    query = {}
+    query = {"payment_status": {"$ne": "pending"}}
     if status and status != "all":
         query["order_status"] = status
         

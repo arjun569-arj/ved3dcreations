@@ -227,6 +227,8 @@ export default function Checkout({ setCartCount }) {
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
     
+    if (processing) return;
+
     if (!shippingAddress.fullName || !shippingAddress.address || !shippingAddress.city || !shippingAddress.pincode || !shippingAddress.phone) {
       toast.error('Please fill all shipping details');
       return;

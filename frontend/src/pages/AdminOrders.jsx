@@ -233,6 +233,15 @@ export default function AdminOrders() {
                           <span className={`ml-4 px-3 py-1 rounded-full font-semibold text-xs uppercase tracking-wider ${getStatusColor(order.order_status)}`}>
                             {order.order_status}
                           </span>
+                          <span className={`ml-2 px-3 py-1 rounded-full font-semibold text-[10px] uppercase tracking-wider ${
+                            order.payment_status === 'paid' || order.payment_status === 'Cash on Delivery' 
+                              ? 'bg-green-500/10 text-green-500' 
+                              : order.payment_status === 'payment failed'
+                              ? 'bg-red-500/10 text-red-500'
+                              : 'bg-yellow-500/10 text-yellow-500'
+                          }`}>
+                            {order.payment_status}
+                          </span>
                         </div>
 
                         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 pt-2">
