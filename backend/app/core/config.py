@@ -23,4 +23,11 @@ class Settings:
     
     MAILTRAP_API_KEY: str = os.environ.get('MAILTRAP_API_KEY')
     
+    # Sitemap settings
+    BASE_URL: str = os.environ.get('BASE_URL', 'https://ved3dcreations.com')
+    
+    # Rate limit settings
+    RATE_LIMIT_MAX_REQUESTS: int = 10
+    RATE_LIMIT_WINDOW_SECONDS: int = 60
+    
 settings = Settings()

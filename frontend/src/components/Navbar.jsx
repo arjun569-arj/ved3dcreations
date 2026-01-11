@@ -95,11 +95,20 @@ export default function Navbar() {
                     <Button asChild variant="ghost" className="relative text-foreground hover:text-primary transition-colors duration-300">
                       <Link to="/cart" data-testid="cart-link">
                         <ShoppingCart className="h-5 w-5" />
-                        {cartCount > 0 && (
-                          <span className="absolute -top-1 -right-1 bg-secondary text-white text-xs rounded-full h-5 w-5 flex items-center justify-center" data-testid="cart-count">
-                            {cartCount}
-                          </span>
-                        )}
+                        <AnimatePresence>
+                          {cartCount > 0 && (
+                            <motion.span 
+                              key={cartCount}
+                              initial={{ scale: 0.5, opacity: 0 }}
+                              animate={{ scale: 1, opacity: 1 }}
+                              exit={{ scale: 0.5, opacity: 0 }}
+                              className="absolute -top-1 -right-1 bg-secondary text-white text-xs rounded-full h-5 w-5 flex items-center justify-center" 
+                              data-testid="cart-count"
+                            >
+                              {cartCount}
+                            </motion.span>
+                          )}
+                        </AnimatePresence>
                       </Link>
                     </Button>
                     <Button asChild variant="ghost" className="text-foreground hover:text-primary transition-colors duration-300">
@@ -194,11 +203,19 @@ export default function Navbar() {
                           <ShoppingCart className="h-5 w-5" />
                           Cart
                         </span>
-                        {cartCount > 0 && (
-                          <span className="bg-secondary text-white text-xs rounded-full h-6 w-6 flex items-center justify-center">
-                            {cartCount}
-                          </span>
-                        )}
+                        <AnimatePresence>
+                          {cartCount > 0 && (
+                            <motion.span 
+                              key={cartCount}
+                              initial={{ scale: 0.5, opacity: 0 }}
+                              animate={{ scale: 1, opacity: 1 }}
+                              exit={{ scale: 0.5, opacity: 0 }}
+                              className="bg-secondary text-white text-xs rounded-full h-6 w-6 flex items-center justify-center"
+                            >
+                              {cartCount}
+                            </motion.span>
+                          )}
+                        </AnimatePresence>
                       </Link>
                       <Link 
                         to="/orders" 

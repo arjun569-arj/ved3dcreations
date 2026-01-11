@@ -12,6 +12,7 @@ import {
 } from "../components/ui/dialog";
 import { toast } from 'sonner';
 import axios from 'axios';
+import { useApp } from '../context/AppContext';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -44,7 +45,8 @@ function ImageModal({ isOpen, onClose, imageUrl, productName }) {
   );
 }
 
-export default function ProductDetail({ setCartCount }) {
+export default function ProductDetail() {
+  const { fetchCartCount } = useApp();
   const { slug } = useParams();
   const navigate = useNavigate();
   const [product, setProduct] = useState(null);
@@ -118,16 +120,20 @@ export default function ProductDetail({ setCartCount }) {
 
     setAddingToCart(true);
     try {
-      await axios.post(
+      console.log('Adding to cart:', { product_id: product.id, quantity: quantity, color: selectedColor, note: note });
+      const response = await axios.post(
         `${API}/cart/add`,
         { product_id: product.id, quantity: quantity, color: selectedColor, note: note },
         { headers: { Authorization: `Bearer ${token}` } }
       );
+      console.log('Add to cart response:', response.data);
       toast.success('Added to cart!');
-      setCartCount(prev => prev + 1);
+      // Update cart count from response if available, or fetch it
+      fetchCartCount();
       setShowCheckout(true);
     } catch (error) {
-      toast.error('Failed to add to cart');
+      console.error('Failed to add to cart:', error.response?.data || error.message);
+      toast.error(error.response?.data?.detail || 'Failed to add to cart');
     } finally {
       setAddingToCart(false);
     }

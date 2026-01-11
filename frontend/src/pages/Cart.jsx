@@ -10,6 +10,7 @@ import {
 } from "../components/ui/dialog";
 import { toast } from 'sonner';
 import axios from 'axios';
+import { useApp } from '../context/AppContext';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -42,7 +43,8 @@ function ImageModal({ isOpen, onClose, imageUrl, productName }) {
   );
 }
 
-export default function Cart({ setCartCount }) {
+export default function Cart() {
+  const { setCartCount } = useApp();
   const [cart, setCart] = useState({ items: [] });
   const [products, setProducts] = useState({});
   const [loading, setLoading] = useState(true);
