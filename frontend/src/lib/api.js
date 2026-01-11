@@ -29,10 +29,8 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      // Redirect to login if not already there
-      if (!window.location.pathname.includes('/login')) {
-        window.location.href = '/login';
-      }
+      // Dispatch a custom event to notify AppContext to clear user state
+      window.dispatchEvent(new Event('unauthorized'));
     }
     return Promise.reject(error);
   }

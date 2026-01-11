@@ -36,6 +36,12 @@ export const AppProvider = ({ children }) => {
   };
 
   useEffect(() => {
+    const handleUnauthorized = () => {
+      logout();
+    };
+
+    window.addEventListener('unauthorized', handleUnauthorized);
+
     const initApp = async () => {
       const token = localStorage.getItem('token');
       const userData = localStorage.getItem('user');
@@ -56,6 +62,10 @@ export const AppProvider = ({ children }) => {
     };
 
     initApp();
+
+    return () => {
+      window.removeEventListener('unauthorized', handleUnauthorized);
+    };
   }, [fetchCartCount]);
 
   const value = {

@@ -92,7 +92,12 @@ export default function Products() {
     try {
       let url = `${API}/products?`;
       if (selectedCategory !== 'all') {
-        url += `category_id=${selectedCategory}&`;
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selectedCategory);
+        if (isUuid) {
+          url += `category_id=${selectedCategory}&`;
+        } else {
+          url += `category_slug=${selectedCategory}&`;
+        }
       }
       if (searchQuery) {
         url += `search=${encodeURIComponent(searchQuery)}&`;
@@ -193,7 +198,7 @@ export default function Products() {
               <SelectContent>
                 <SelectItem value="all">All Categories</SelectItem>
                 {categories.map((cat) => (
-                  <SelectItem key={cat.id} value={cat.id}>{cat.name}</SelectItem>
+                  <SelectItem key={cat.id} value={cat.slug || cat.id}>{cat.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>

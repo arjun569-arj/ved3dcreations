@@ -99,6 +99,8 @@ api_router = APIRouter(prefix="/api")
 async def startup_event():
     # Start the background task for cleanup
     asyncio.create_task(cleanup_pending_orders())
+    # Generate initial sitemap
+    asyncio.create_task(generate_sitemap())
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 security = HTTPBearer()
@@ -556,6 +558,7 @@ async def create_category(category_data: CategoryCreate):
     doc["created_at"] = doc["created_at"].isoformat()
     
     await db.categories.insert_one(doc)
+    await generate_sitemap()
     return category
 
 @api_router.get("/categories", response_model=List[Category])
@@ -577,6 +580,7 @@ async def update_category(category_id: str, category_data: CategoryUpdate):
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Category not found")
     
+    await generate_sitemap()
     updated_category = await db.categories.find_one({"id": category_id}, {"_id": 0})
     if isinstance(updated_category.get("created_at"), str):
         updated_category["created_at"] = datetime.fromisoformat(updated_category["created_at"])
@@ -592,6 +596,7 @@ async def delete_category(category_id: str):
     result = await db.categories.delete_one({"id": category_id})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Category not found")
+    await generate_sitemap()
     return {"message": "Category deleted successfully"}
 
 async def notify_subscribers(product: Product):
@@ -650,6 +655,7 @@ async def create_product(product_data: ProductCreate, background_tasks: Backgrou
     doc["created_at"] = doc["created_at"].isoformat()
     
     await db.products.insert_one(doc)
+    await generate_sitemap()
     
     # Send notification to subscribers in background
     background_tasks.add_task(notify_subscribers, product)
@@ -666,11 +672,13 @@ async def upload_product_image(product_id: str, image_data: dict):
     images.append(image_data["url"])
     
     await db.products.update_one({"id": product_id}, {"$set": {"images": images}})
+    await generate_sitemap()
     return {"message": "Image added", "images": images}
 
 @api_router.get("/products", response_model=List[Product])
 async def get_products(
     category_id: Optional[str] = None, 
+    category_slug: Optional[str] = None,
     search: Optional[str] = None,
     min_price: Optional[float] = None,
     max_price: Optional[float] = None
@@ -678,6 +686,12 @@ async def get_products(
     query = {}
     if category_id:
         query["category_id"] = category_id
+    elif category_slug:
+        cat = await db.categories.find_one({"slug": category_slug})
+        if cat:
+            query["category_id"] = cat["id"]
+        else:
+            return []
     
     if min_price is not None or max_price is not None:
         query["price"] = {}
@@ -801,6 +815,7 @@ async def update_product(product_id: str, product_data: ProductCreate):
         update_data["slug"] = generate_slug(update_data["name"])
         
     await db.products.update_one({"id": product_id}, {"$set": update_data})
+    await generate_sitemap()
     return {"message": "Product updated"}
 
 @api_router.delete("/products/{product_id}", dependencies=[Depends(get_admin_user)])
@@ -808,6 +823,7 @@ async def delete_product(product_id: str):
     result = await db.products.delete_one({"id": product_id})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Product not found")
+    await generate_sitemap()
     return {"message": "Product deleted"}
 
 @api_router.post("/cart/add")
@@ -1824,8 +1840,7 @@ async def reset_password(reset_data: dict):
     
     return {"message": "Password reset successfully"}
 
-@app.get("/sitemap.xml")
-async def get_sitemap():
+async def generate_sitemap():
     base_url = "https://ved3dcreations.com"
     
     # Core pages
@@ -1842,22 +1857,33 @@ async def get_sitemap():
             urls.append({"loc": f"{base_url}/products/{product['slug']}", "priority": "0.8"})
             
     # Category filter pages
-    categories = await db.categories.find({}, {"id": 1}).to_list(100)
+    categories = await db.categories.find({}, {"id": 1, "slug": 1}).to_list(100)
     for category in categories:
-        urls.append({"loc": f"{base_url}/products?category={category['id']}", "priority": "0.7"})
+        if category.get("slug"):
+            urls.append({"loc": f"{base_url}/products?category={category['slug']}", "priority": "0.7"})
+        else:
+            urls.append({"loc": f"{base_url}/products?category={category['id']}", "priority": "0.7"})
         
     xml_content = '<?xml version="1.0" encoding="UTF-8"?>\n'
     xml_content += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     
     for url in urls:
         xml_content += '  <url>\n'
-        xml_content += f'    <loc>{url["loc"]}</loc>\n'
+        # Escape & for XML
+        loc = url["loc"].replace("&", "&amp;")
+        xml_content += f'    <loc>{loc}</loc>\n'
         xml_content += f'    <priority>{url["priority"]}</priority>\n'
         xml_content += '  </url>\n'
         
     xml_content += '</urlset>'
     
-    return Response(content=xml_content, media_type="application/xml")
+    try:
+        sitemap_path = ROOT_DIR.parent / "frontend" / "public" / "sitemap.xml"
+        with open(sitemap_path, "w") as f:
+            f.write(xml_content)
+        logger.info(f"Sitemap updated at {sitemap_path}")
+    except Exception as e:
+        logger.error(f"Error updating sitemap: {str(e)}")
 
 app.include_router(api_router)
 

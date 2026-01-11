@@ -172,7 +172,7 @@ export default function Home() {
                   transition={{ duration: 0.5, delay: index * 0.1 }}
                   data-testid={`category-card-${category.slug}`}
                 >
-                  <Link to={`/products?category=${category.id}`}>
+                  <Link to={`/products?category=${category.slug || category.id}`}>
                     <div className="group relative overflow-hidden rounded-2xl glass-morphic hover:border-primary/30 transition-all duration-500">
                       <div className="aspect-square overflow-hidden">
                         <img
