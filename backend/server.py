@@ -1824,7 +1824,7 @@ async def reset_password(reset_data: dict):
     
     return {"message": "Password reset successfully"}
 
-@api_router.get("/sitemap.xml")
+@app.get("/sitemap.xml")
 async def get_sitemap():
     base_url = "https://ved3dcreations.com"
     

@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://ved3dcreations.com/api/sitemap.xml
+Sitemap: https://ved3dcreations.com/sitemap.xml
