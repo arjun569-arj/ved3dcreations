@@ -34,6 +34,7 @@ app = FastAPI(title=settings.PROJECT_NAME)
 origins = [
     "https://www.ved3dcreations.com",
     "https://ved3dcreations.com",
+    "https://api.ved3dcreations.com",
     "https://ved3dcreations.vercel.app",
     "http://localhost:3000",
     "http://127.0.0.1:3000"
@@ -42,17 +43,23 @@ origins = [
 # Add origins from settings
 if settings.CORS_ORIGINS:
     for origin in settings.CORS_ORIGINS:
-        if origin not in origins:
+        if origin and origin not in origins:
             origins.append(origin)
 
-# Rate limiting should be inside CORS to ensure headers are added to 429 responses
+logger.info(f"Allowed CORS origins: {origins}")
+
+# Rate limiting should be inner
 app.add_middleware(RateLimitMiddleware, max_requests=100, window_seconds=60)
+
+# CORSMiddleware should be added LAST to be the OUTERMOST middleware
+# This ensures it handles CORS for all responses, including those from other middlewares
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
+    allow_origin_regex=r"https://.*\.ved3dcreations\.com",
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["*"]
 )
 
 # Routes
