@@ -28,6 +28,8 @@ class Settings:
         
         self.MAILTRAP_API_KEY = os.environ.get('MAILTRAP_API_KEY')
         
+        self.OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY')
+        
         # Sitemap settings
         self.BASE_URL = os.environ.get('BASE_URL', 'https://ved3dcreations.com')
         

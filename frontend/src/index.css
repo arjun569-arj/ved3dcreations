@@ -82,6 +82,10 @@
     .scrollbar-hide::-webkit-scrollbar {
         display: none;
     }
+    .bg-dot-pattern {
+        background-image: radial-gradient(rgba(139, 92, 246, 0.1) 1px, transparent 1px);
+        background-size: 24px 24px;
+    }
 
     @keyframes gradient-text {
         0% { background-position: 0% 50%; }

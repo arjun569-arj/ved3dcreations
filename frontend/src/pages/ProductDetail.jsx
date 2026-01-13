@@ -14,6 +14,8 @@ import { toast } from 'sonner';
 import axios from 'axios';
 import { useApp } from '../context/AppContext';
 
+import RecommendationList from '../components/RecommendationList';
+
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
@@ -55,6 +57,7 @@ export default function ProductDetail() {
   const [selectedImage, setSelectedImage] = useState(0);
   const [selectedColor, setSelectedColor] = useState("");
   const [note, setNote] = useState("");
+  const [isSuccess, setIsSuccess] = useState(false);
   const [addingToCart, setAddingToCart] = useState(false);
   const [showCheckout, setShowCheckout] = useState(false);
   const [quantity, setQuantity] = useState(1);
@@ -127,6 +130,8 @@ export default function ProductDetail() {
         { headers: { Authorization: `Bearer ${token}` } }
       );
       console.log('Add to cart response:', response.data);
+      setIsSuccess(true);
+      setTimeout(() => setIsSuccess(false), 2000);
       toast.success('Added to cart!');
       // Update cart count from response if available, or fetch it
       fetchCartCount();
@@ -375,12 +380,30 @@ export default function ProductDetail() {
             <div className="space-y-4">
               <Button
                 onClick={handleAddToCart}
-                disabled={addingToCart}
-                className="w-full rounded-full bg-primary hover:bg-primary/90 text-white py-6 text-lg shadow-[0_0_20px_rgba(139,92,246,0.3)] hover:shadow-[0_0_30px_rgba(139,92,246,0.5)] hover:-translate-y-1 transition-all duration-300"
+                disabled={addingToCart || isSuccess}
+                className={`w-full rounded-full py-6 text-lg shadow-lg transition-all duration-500 hover:-translate-y-1 ${
+                  isSuccess 
+                    ? 'bg-green-500 hover:bg-green-600 shadow-green-500/20' 
+                    : 'bg-primary hover:bg-primary/90 shadow-[0_0_20px_rgba(139,92,246,0.3)] hover:shadow-[0_0_30px_rgba(139,92,246,0.5)]'
+                }`}
                 data-testid="add-to-cart-button"
               >
-                <ShoppingCart className="mr-2 h-5 w-5" />
-                {addingToCart ? 'Adding...' : 'Add to Cart'}
+                {addingToCart ? (
+                  <>
+                    <div className="h-5 w-5 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2" />
+                    Adding...
+                  </>
+                ) : isSuccess ? (
+                  <>
+                    <Check className="h-5 w-5 mr-2" />
+                    Added!
+                  </>
+                ) : (
+                  <>
+                    <ShoppingCart className="h-5 w-5 mr-2" />
+                    Add to Cart
+                  </>
+                )}
               </Button>
 
               {showCheckout && (
@@ -469,6 +492,13 @@ export default function ProductDetail() {
             </div>
           )}
         </motion.div>
+
+        {product && (
+          <RecommendationList 
+            productId={product.id} 
+            title="You might also like" 
+          />
+        )}
       </div>
 
       <ImageModal

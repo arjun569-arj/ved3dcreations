@@ -26,10 +26,13 @@ async def get_db_settings():
 
 async def calculate_order_total(items: List[CartItem], shipping_address: dict):
     subtotal = 0
+    product_ids = [item.product_id for item in items]
+    products_cursor = db.products.find({"id": {"$in": product_ids}}, {"id": 1, "price": 1})
+    products_map = {p["id"]: p["price"] for p in await products_cursor.to_list(len(product_ids))}
+    
     for item in items:
-        product = await db.products.find_one({"id": item.product_id})
-        if product:
-            subtotal += product["price"] * item.quantity
+        price = products_map.get(item.product_id, 0)
+        subtotal += price * item.quantity
     
     city = shipping_address.get("city", "").lower()
     is_bangalore = "bangalore" in city or "bengaluru" in city
@@ -196,7 +199,7 @@ async def create_order(order_data: OrderCreate, background_tasks: BackgroundTask
     return order
 
 @router.put("/{order_id}/payment")
-async def update_payment_status(order_id: str, payment_data: dict, current_user: dict = Depends(get_current_user)):
+async def update_payment_status(order_id: str, payment_data: dict, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
     payment_status = payment_data.get("payment_status")
     if payment_status not in ["pending", "paid", "payment failed", "Cash on Delivery"]:
         raise HTTPException(status_code=400, detail="Invalid payment status")
@@ -272,7 +275,7 @@ async def update_payment_status(order_id: str, payment_data: dict, current_user:
         </body>
         </html>
         """
-        await send_email(current_user["email"], f"Order Confirmation - Ved3dCreations #{order['id'][:8].upper()}", order_html)
+        background_tasks.add_task(send_email, current_user["email"], f"Order Confirmation - Ved3dCreations #{order['id'][:8].upper()}", order_html)
     
     elif payment_status == "payment failed" and order.get("payment_status") == "pending":
         failure_html = f"""
@@ -304,7 +307,7 @@ async def update_payment_status(order_id: str, payment_data: dict, current_user:
         </body>
         </html>
         """
-        await send_email(current_user["email"], f"Payment Failed - Ved3dCreations #{order['id'][:8].upper()}", failure_html)
+        background_tasks.add_task(send_email, current_user["email"], f"Payment Failed - Ved3dCreations #{order['id'][:8].upper()}", failure_html)
         
     return {"message": "Payment status updated successfully"}
 

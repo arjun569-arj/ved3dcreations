@@ -90,25 +90,26 @@ export default function Products() {
 
   const fetchProducts = async () => {
     try {
-      let url = `${API}/products?`;
+      const params = new URLSearchParams();
       if (selectedCategory !== 'all') {
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selectedCategory);
         if (isUuid) {
-          url += `category_id=${selectedCategory}&`;
+          params.append('category_id', selectedCategory);
         } else {
-          url += `category_slug=${selectedCategory}&`;
+          params.append('category_slug', selectedCategory);
         }
       }
       if (searchQuery) {
-        url += `search=${encodeURIComponent(searchQuery)}&`;
+        params.append('search', searchQuery);
       }
       if (minPrice) {
-        url += `min_price=${minPrice}&`;
+        params.append('min_price', minPrice);
       }
       if (maxPrice) {
-        url += `max_price=${maxPrice}&`;
+        params.append('max_price', maxPrice);
       }
-      const response = await axios.get(url);
+      
+      const response = await axios.get(`${API}/products`, { params });
       setProducts(response.data);
     } catch (error) {
       console.error('Failed to fetch products:', error);

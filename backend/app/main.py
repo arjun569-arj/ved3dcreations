@@ -11,7 +11,7 @@ from .core.middleware import RateLimitMiddleware
 from .core.tasks import cleanup_pending_orders, generate_sitemap
 from .core.security import hash_password
 from .models.schemas import User
-from .routes import auth, products, cart, orders, admin, core
+from .routes import auth, products, cart, orders, admin, core, chat
 
 # Configure logging
 logging.basicConfig(
@@ -54,9 +54,34 @@ app.include_router(products.router, prefix="/api", tags=["products"])
 app.include_router(cart.router, prefix="/api/cart", tags=["cart"])
 app.include_router(orders.router, prefix="/api/orders", tags=["orders"])
 app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
+app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
 
 @app.on_event("startup")
 async def startup_event():
+    # Create DB Indexes for performance and cost minimization
+    try:
+        await db.products.create_index("slug", unique=True)
+        await db.products.create_index("id", unique=True)
+        await db.products.create_index("category_id")
+        
+        await db.categories.create_index("slug", unique=True)
+        await db.categories.create_index("id", unique=True)
+        
+        await db.users.create_index("email", unique=True)
+        await db.users.create_index("id", unique=True)
+        
+        await db.orders.create_index("id", unique=True)
+        await db.orders.create_index("user_id")
+        await db.orders.create_index("created_at")
+        
+        await db.carts.create_index("user_id", unique=True)
+        
+        await db.reviews.create_index([("product_id", 1), ("user_id", 1)])
+        
+        logger.info("Database indexes initialized")
+    except Exception as e:
+        logger.error(f"Failed to initialize database indexes: {e}")
+
     # Background tasks
     asyncio.create_task(cleanup_pending_orders())
     asyncio.create_task(generate_sitemap())

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { ShoppingCart, User, LogOut, LayoutDashboard, Menu, X, Megaphone } from 'lucide-react';
+import { ShoppingCart, User, LogOut, LayoutDashboard, Menu, X, Megaphone, MessageCircle } from 'lucide-react';
 import { Button } from './ui/button';
 import { toast } from 'sonner';
 import { ThemeToggle } from './ThemeToggle';
@@ -84,12 +84,20 @@ export default function Navbar() {
             {user ? (
               <>
                 {user.is_admin ? (
-                  <Button asChild variant="ghost" className="text-foreground hover:text-primary transition-colors duration-300">
-                    <Link to="/admin" data-testid="admin-dashboard-link">
-                      <LayoutDashboard className="h-5 w-5 mr-2" />
-                      Dashboard
-                    </Link>
-                  </Button>
+                  <>
+                    <Button asChild variant="ghost" className="text-foreground hover:text-primary transition-colors duration-300">
+                      <Link to="/admin" data-testid="admin-dashboard-link">
+                        <LayoutDashboard className="h-5 w-5 mr-2" />
+                        Dashboard
+                      </Link>
+                    </Button>
+                    <Button asChild variant="ghost" className="text-foreground hover:text-primary transition-colors duration-300">
+                      <Link to="/admin/chat" data-testid="admin-chat-link">
+                        <MessageCircle className="h-5 w-5 mr-2" />
+                        Chat
+                      </Link>
+                    </Button>
+                  </>
                 ) : (
                   <>
                     <Button asChild variant="ghost" className="relative text-foreground hover:text-primary transition-colors duration-300">
@@ -184,14 +192,24 @@ export default function Navbar() {
               {user ? (
                 <>
                   {user.is_admin ? (
-                    <Link 
-                      to="/admin" 
-                      className="text-lg font-medium flex items-center gap-3 hover:text-primary transition-colors"
-                      onClick={closeMenu}
-                    >
-                      <LayoutDashboard className="h-5 w-5" />
-                      Dashboard
-                    </Link>
+                    <>
+                      <Link 
+                        to="/admin" 
+                        className="text-lg font-medium flex items-center gap-3 hover:text-primary transition-colors"
+                        onClick={closeMenu}
+                      >
+                        <LayoutDashboard className="h-5 w-5" />
+                        Dashboard
+                      </Link>
+                      <Link 
+                        to="/admin/chat" 
+                        className="text-lg font-medium flex items-center gap-3 hover:text-primary transition-colors"
+                        onClick={closeMenu}
+                      >
+                        <MessageCircle className="h-5 w-5" />
+                        Chat
+                      </Link>
+                    </>
                   ) : (
                     <>
                       <Link 

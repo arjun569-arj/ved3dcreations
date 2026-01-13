@@ -22,6 +22,7 @@ class User(BaseModel):
     email: EmailStr
     name: str
     is_admin: bool = False
+    recently_viewed: List[str] = []
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class CategoryCreate(BaseModel):
@@ -68,6 +69,7 @@ class Product(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     average_rating: float = 0.0
     review_count: int = 0
+    views: int = 0
 
 class CartItem(BaseModel):
     product_id: str
@@ -161,3 +163,22 @@ class StoreSettings(BaseModel):
     razorpay_enabled: bool = True
     announcement_message: Optional[str] = ""
     announcement_enabled: bool = False
+
+class ChatMessage(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    sender: str  # "user", "admin", or "ai"
+    message: str
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class ChatSession(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: Optional[str] = None  # None for anonymous users
+    user_email: Optional[str] = None
+    user_name: Optional[str] = None
+    messages: List[ChatMessage] = []
+    status: str = "open"  # "open", "closed"
+    is_active: bool = True
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

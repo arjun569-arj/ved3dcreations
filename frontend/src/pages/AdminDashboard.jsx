@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Users, ShoppingBag, Package, IndianRupee, ArrowRight, Image as ImageIcon, Settings, LayoutGrid, BarChart3 } from 'lucide-react';
+import { Users, ShoppingBag, Package, IndianRupee, ArrowRight, Image as ImageIcon, Settings, LayoutGrid, BarChart3, MessageCircle } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Skeleton } from '../components/ui/skeleton';
 import { adminApi } from '../lib/api';
@@ -126,6 +126,19 @@ export default function AdminDashboard() {
                 <BarChart3 className="h-12 w-12 text-indigo-500 mb-4" />
                 <h3 className="text-2xl font-semibold mb-2 group-hover:text-primary transition-colors duration-300">Data Analytics</h3>
                 <p className="text-muted-foreground">View sales trends and performance metrics</p>
+              </motion.div>
+            </Link>
+
+            <Link to="/admin/chat" data-testid="view-chat-link">
+              <motion.div
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.14 }}
+                className="glass-morphic rounded-2xl p-8 hover:border-primary/30 transition-all duration-300 group h-full"
+              >
+                <MessageCircle className="h-12 w-12 text-emerald-500 mb-4" />
+                <h3 className="text-2xl font-semibold mb-2 group-hover:text-primary transition-colors duration-300">Customer Support</h3>
+                <p className="text-muted-foreground">Chat with customers and provide assistance</p>
               </motion.div>
             </Link>
 

@@ -6,6 +6,8 @@ import { Button } from '../components/ui/button';
 import { Skeleton } from '../components/ui/skeleton';
 import { productApi } from '../lib/api';
 import SEO from '../components/SEO';
+import RecommendationList from '../components/RecommendationList';
+import { useApp } from '../context/AppContext';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 
@@ -16,6 +18,7 @@ const getImageUrl = (url) => {
 };
 
 export default function Home() {
+  const { user } = useApp();
   const [categories, setCategories] = useState([]);
   const [heroImages, setHeroImages] = useState([]);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
@@ -200,6 +203,12 @@ export default function Home() {
               </div>
             )}
           </div>
+        </div>
+      </section>
+
+      <section className="px-6 md:px-12 pb-20">
+        <div className="max-w-7xl mx-auto">
+          {user && <RecommendationList type="personal" title="Personalized for You" />}
         </div>
       </section>
 

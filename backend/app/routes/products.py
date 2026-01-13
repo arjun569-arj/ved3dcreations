@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from ..models.schemas import Product, ProductCreate, Category, CategoryCreate, CategoryUpdate, Review, ReviewCreate
 from ..core.database import db
-from ..core.security import get_admin_user, get_current_user
+from ..core.security import get_admin_user, get_current_user, get_optional_user
 from ..core.utils import generate_slug, attach_ratings_to_products
 from ..services.email import send_email
 import asyncio
@@ -21,7 +21,7 @@ async def create_category(category_data: CategoryCreate):
         name=category_data.name,
         description=category_data.description,
         image=category_data.image,
-        slug=category_data.name.lower().replace(" ", "-")
+        slug=generate_slug(category_data.name)
     )
     
     doc = category.model_dump()
@@ -44,7 +44,7 @@ async def update_category(category_id: str, category_data: CategoryUpdate):
     update_data = {k: v for k, v in category_data.model_dump().items() if v is not None}
     
     if "name" in update_data:
-        update_data["slug"] = update_data["name"].lower().replace(" ", "-")
+        update_data["slug"] = generate_slug(update_data["name"])
         
     result = await db.categories.update_one({"id": category_id}, {"$set": update_data})
     if result.matched_count == 0:
@@ -71,6 +71,8 @@ async def delete_category(category_id: str):
 async def notify_subscribers(product: Product):
     try:
         subscribers = await db.subscriptions.find({}, {"_id": 0, "email": 1}).to_list(1000)
+        
+        email_tasks = []
         for sub in subscribers:
             email = sub["email"]
             product_html = f"""
@@ -88,7 +90,7 @@ async def notify_subscribers(product: Product):
                     </div>
 
                     <p style="margin-top: 30px;">
-                        <a href="https://ved3dcreations.com/products/{product.id}" style="background-color: #8b5cf6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px;">View Product</a>
+                        <a href="https://ved3dcreations.com/products/{product.slug}" style="background-color: #8b5cf6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px;">View Product</a>
                     </p>
                     
                     <p style="margin-top: 50px; color: #666; font-size: 12px; border-top: 1px solid #eee; padding-top: 20px;">
@@ -99,8 +101,17 @@ async def notify_subscribers(product: Product):
             </body>
             </html>
             """
-            await send_email(email, f"New Product: {product.name}", product_html)
-            await asyncio.sleep(0.5)
+            email_tasks.append(send_email(email, f"New Product: {product.name}", product_html))
+            
+            # Send in batches of 10 to avoid overwhelming SMTP
+            if len(email_tasks) >= 10:
+                await asyncio.gather(*email_tasks, return_exceptions=True)
+                email_tasks = []
+                await asyncio.sleep(1) # Small delay between batches
+        
+        if email_tasks:
+            await asyncio.gather(*email_tasks, return_exceptions=True)
+            
     except Exception as e:
         logger.error(f"Failed to send subscriber notifications: {str(e)}")
 
@@ -167,7 +178,7 @@ async def get_products(
     return products
 
 @router.get("/products/{product_id}", response_model=Product)
-async def get_product(product_id: str):
+async def get_product(product_id: str, current_user: Optional[dict] = Depends(get_optional_user)):
     product = await db.products.find_one({"id": product_id}, {"_id": 0})
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -175,10 +186,36 @@ async def get_product(product_id: str):
     await attach_ratings_to_products([product])
     if isinstance(product.get("created_at"), str):
         product["created_at"] = datetime.fromisoformat(product["created_at"])
+    
+    # Increment views
+    await db.products.update_one({"id": product_id}, {"$inc": {"views": 1}})
+    product["views"] = product.get("views", 0) + 1
+    
+    # Track recently viewed if user is logged in
+    if current_user:
+        await db.users.update_one(
+            {"id": current_user["id"]},
+            {
+                "$pull": {"recently_viewed": product_id}
+            }
+        )
+        await db.users.update_one(
+            {"id": current_user["id"]},
+            {
+                "$push": {
+                    "recently_viewed": {
+                        "$each": [product_id],
+                        "$position": 0,
+                        "$slice": 10
+                    }
+                }
+            }
+        )
+    
     return product
 
 @router.get("/products/slug/{slug}", response_model=Product)
-async def get_product_by_slug(slug: str):
+async def get_product_by_slug(slug: str, current_user: Optional[dict] = Depends(get_optional_user)):
     product = await db.products.find_one({"slug": slug}, {"_id": 0})
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -186,7 +223,154 @@ async def get_product_by_slug(slug: str):
     await attach_ratings_to_products([product])
     if isinstance(product.get("created_at"), str):
         product["created_at"] = datetime.fromisoformat(product["created_at"])
+    
+    # Increment views
+    await db.products.update_one({"slug": slug}, {"$inc": {"views": 1}})
+    product["views"] = product.get("views", 0) + 1
+
+    # Track recently viewed if user is logged in
+    if current_user:
+        product_id = product["id"]
+        await db.users.update_one(
+            {"id": current_user["id"]},
+            {
+                "$pull": {"recently_viewed": product_id}
+            }
+        )
+        await db.users.update_one(
+            {"id": current_user["id"]},
+            {
+                "$push": {
+                    "recently_viewed": {
+                        "$each": [product_id],
+                        "$position": 0,
+                        "$slice": 10
+                    }
+                }
+            }
+        )
+    
     return product
+
+@router.get("/products/{product_id}/recommendations", response_model=List[Product])
+async def get_product_recommendations(product_id: str, limit: int = 10):
+    product = await db.products.find_one({"id": product_id})
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    # 1. Frequently Bought Together (shared orders)
+    orders_with_product = await db.orders.find({
+        "items.product_id": product_id,
+        "payment_status": {"$in": ["paid", "Cash on Delivery"]}
+    }).to_list(100)
+    
+    co_purchased_product_ids = {}
+    for order in orders_with_product:
+        for item in order["items"]:
+            if item["product_id"] != product_id:
+                co_purchased_product_ids[item["product_id"]] = co_purchased_product_ids.get(item["product_id"], 0) + 1
+    
+    # Sort by frequency
+    sorted_co_purchased = sorted(co_purchased_product_ids.items(), key=lambda x: x[1], reverse=True)
+    frequently_bought_ids = [item[0] for item in sorted_co_purchased[:limit]]
+    
+    # 2. Similar Products (same category/tags)
+    similar_query = {
+        "id": {"$ne": product_id},
+        "$or": [
+            {"category_id": product.get("category_id")},
+            {"tags": {"$in": product.get("tags", [])}}
+        ]
+    }
+    
+    # Combine recommendations
+    recommendations = []
+    
+    # First, get co-purchased products
+    if frequently_bought_ids:
+        fb_products = await db.products.find({"id": {"$in": frequently_bought_ids}, "id": {"$ne": product_id}}, {"_id": 0}).to_list(limit)
+        recommendations.extend(fb_products)
+    
+    # Fill remaining with similar products
+    remaining_limit = limit - len(recommendations)
+    if remaining_limit > 0:
+        similar_products = await db.products.find(similar_query, {"_id": 0}).limit(remaining_limit).to_list(remaining_limit)
+        # Avoid duplicates
+        existing_ids = {p["id"] for p in recommendations}
+        for p in similar_products:
+            if p["id"] not in existing_ids:
+                recommendations.append(p)
+
+    await attach_ratings_to_products(recommendations)
+    for prod in recommendations:
+        if isinstance(prod.get("created_at"), str):
+            prod["created_at"] = datetime.fromisoformat(prod["created_at"])
+            
+    return recommendations[:limit]
+
+@router.get("/recommendations/personal", response_model=List[Product])
+async def get_personal_recommendations(current_user: Optional[dict] = Depends(get_optional_user), limit: int = 10):
+    purchased_product_ids = set()
+    purchased_categories = set()
+    purchased_tags = set()
+    
+    if current_user:
+        # Get user's order history
+        user_orders = await db.orders.find({
+            "user_id": current_user["id"],
+            "payment_status": {"$in": ["paid", "Cash on Delivery"]}
+        }).to_list(50)
+        
+        for order in user_orders:
+            for item in order["items"]:
+                purchased_product_ids.add(item["product_id"])
+                # Fetch product to get category and tags
+                prod = await db.products.find_one({"id": item["product_id"]})
+                if prod:
+                    if prod.get("category_id"):
+                        purchased_categories.add(prod["category_id"])
+                    if prod.get("tags"):
+                        purchased_tags.update(prod["tags"])
+        
+        # Include recently viewed products
+        recent_ids = current_user.get("recently_viewed", [])
+        if recent_ids:
+            recent_products = await db.products.find({"id": {"$in": recent_ids}}).to_list(10)
+            for prod in recent_products:
+                if prod.get("category_id"):
+                    purchased_categories.add(prod["category_id"])
+                if prod.get("tags"):
+                    purchased_tags.update(prod["tags"])
+    
+    recommendations = []
+    
+    if purchased_categories or purchased_tags:
+        # Query for products user hasn't bought but might like
+        query = {
+            "id": {"$nin": list(purchased_product_ids)},
+            "$or": [
+                {"category_id": {"$in": list(purchased_categories)}},
+                {"tags": {"$in": list(purchased_tags)}}
+            ]
+        }
+        recommendations = await db.products.find(query, {"_id": 0}).limit(limit).to_list(limit)
+    
+    # If not enough recommendations (or guest user), fill with top viewed products
+    if len(recommendations) < limit:
+        extra_limit = limit - len(recommendations)
+        exclude_ids = list(purchased_product_ids) + [p["id"] for p in recommendations]
+        top_viewed = await db.products.find(
+            {"id": {"$nin": exclude_ids}},
+            {"_id": 0}
+        ).sort("views", -1).limit(extra_limit).to_list(extra_limit)
+        recommendations.extend(top_viewed)
+
+    await attach_ratings_to_products(recommendations)
+    for prod in recommendations:
+        if isinstance(prod.get("created_at"), str):
+            prod["created_at"] = datetime.fromisoformat(prod["created_at"])
+            
+    return recommendations[:limit]
 
 @router.put("/products/{product_id}", dependencies=[Depends(get_admin_user)])
 async def update_product(product_id: str, product_data: ProductCreate):

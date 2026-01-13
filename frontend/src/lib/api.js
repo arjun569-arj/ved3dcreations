@@ -48,12 +48,16 @@ export const authApi = {
 export const productApi = {
   getAll: (params) => api.get('/products', { params }),
   getOne: (slug) => api.get(`/products/${slug}`),
+  getBySlug: (slug) => api.get(`/products/slug/${slug}`),
   getCategories: () => api.get('/categories'),
   getHeroImages: () => api.get('/hero-images'),
+  getRecommendations: (productId) => api.get(`/products/${productId}/recommendations`),
+  getPersonalRecommendations: () => api.get('/recommendations/personal'),
 };
 
 export const publicApi = {
   getSettings: () => api.get('/settings'),
+  unsubscribe: (email) => api.get('/unsubscribe', { params: { email } }),
 };
 
 export const cartApi = {
@@ -79,6 +83,15 @@ export const adminApi = {
   getUsers: () => api.get('/admin/users'),
   updateSettings: (data) => api.put('/admin/settings', data),
   getSettings: () => api.get('/admin/settings'),
+};
+
+export const chatApi = {
+  createSession: () => api.post('/chat/sessions'),
+  getSession: (id) => api.get(`/chat/sessions/${id}`),
+  getMySession: () => api.get('/chat/sessions/me'),
+  sendMessage: (sessionId, data) => api.post(`/chat/sessions/${sessionId}/messages`, data),
+  getAllSessions: () => api.get('/chat/admin/sessions'),
+  adminReply: (sessionId, data) => api.post(`/chat/admin/sessions/${sessionId}/reply`, data),
 };
 
 export default api;
