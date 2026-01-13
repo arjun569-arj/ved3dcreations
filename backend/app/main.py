@@ -31,20 +31,29 @@ cloudinary.config(
 app = FastAPI(title=settings.PROJECT_NAME)
 
 # Middleware
+origins = [
+    "https://www.ved3dcreations.com",
+    "https://ved3dcreations.com",
+    "https://ved3dcreations.vercel.app",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000"
+]
+
+# Add origins from settings
+if settings.CORS_ORIGINS:
+    for origin in settings.CORS_ORIGINS:
+        if origin not in origins:
+            origins.append(origin)
+
+# Rate limiting should be inside CORS to ensure headers are added to 429 responses
+app.add_middleware(RateLimitMiddleware, max_requests=100, window_seconds=60)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://www.ved3dcreations.com",
-        "https://ved3dcreations.com",
-        "https://ved3dcreations.vercel.app",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000"
-    ],
+    allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.add_middleware(RateLimitMiddleware, max_requests=100, window_seconds=60)
 
 # Routes
 app.include_router(core.router, prefix="/api", tags=["core"])
@@ -125,3 +134,11 @@ async def shutdown_event():
 @app.get("/")
 async def root():
     return {"message": "Welcome to Ved3D Creations API"}
+
+@app.get("/api/health")
+async def health_check():
+    return {
+        "status": "healthy",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "version": "1.0.0"
+    }

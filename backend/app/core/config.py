@@ -30,6 +30,10 @@ class Settings:
         
         self.OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY')
         
+        # CORS settings
+        cors_origins = os.environ.get('CORS_ORIGINS', '')
+        self.CORS_ORIGINS = [origin.strip() for origin in cors_origins.split(',')] if cors_origins else []
+        
         # Sitemap settings
         self.BASE_URL = os.environ.get('BASE_URL', 'https://ved3dcreations.com')
         
