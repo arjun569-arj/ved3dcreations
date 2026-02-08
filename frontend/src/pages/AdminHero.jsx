@@ -51,7 +51,7 @@ export default function AdminHero() {
     formDataUpload.append('file', file);
 
     setUploading(true);
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       const response = await axios.post(`${API}/upload`, formDataUpload, {
         headers: {
@@ -71,7 +71,7 @@ export default function AdminHero() {
 
   const handleAddImage = async (e) => {
     e.preventDefault();
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
 
     try {
       await axios.post(
@@ -94,7 +94,7 @@ export default function AdminHero() {
 
   const handleUpdateImage = async (e) => {
     e.preventDefault();
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
 
     try {
       await axios.put(
@@ -115,7 +115,7 @@ export default function AdminHero() {
   const handleDeleteImage = async (imageId) => {
     if (!window.confirm('Are you sure you want to delete this hero image?')) return;
 
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       await axios.delete(`${API}/hero-images/${imageId}`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -148,7 +148,7 @@ export default function AdminHero() {
     const currentOrder = newImages[index].order;
     const targetOrder = newImages[targetIndex].order;
     
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       await Promise.all([
         axios.put(`${API}/hero-images/${newImages[index].id}`, { ...newImages[index], order: targetOrder }, { headers: { Authorization: `Bearer ${token}` } }),

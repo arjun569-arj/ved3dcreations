@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShoppingBag, Calendar, CreditCard, User, MapPin, Truck, ChevronRight, X, Package } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
@@ -47,12 +47,8 @@ export default function AdminOrders() {
     productName: "",
   });
 
-  useEffect(() => {
-    fetchOrders();
-  }, [statusFilter]);
-
-  const fetchOrders = async () => {
-    const token = localStorage.getItem('token');
+  const fetchOrders = useCallback(async () => {
+    const token = sessionStorage.getItem('token');
     try {
       const response = await axios.get(`${API}/admin/orders`, {
         params: { status: statusFilter },
@@ -75,10 +71,14 @@ export default function AdminOrders() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [statusFilter]);
+
+  useEffect(() => {
+    fetchOrders();
+  }, [fetchOrders]);
 
   const handleStatusUpdate = async (orderId, newStatus) => {
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     const updateData = { order_status: newStatus };
     
     // Include delivery timeframe if status is accepted or confirmed
@@ -125,7 +125,7 @@ export default function AdminOrders() {
   };
 
   const saveTrackingInfo = async (orderId) => {
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       await axios.put(
         `${API}/admin/orders/${orderId}/status`,

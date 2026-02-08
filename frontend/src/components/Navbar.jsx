@@ -2,10 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { ShoppingCart, User, LogOut, LayoutDashboard, Menu, X, Megaphone, MessageCircle } from 'lucide-react';
 import { Button } from './ui/button';
-import { toast } from 'sonner';
 import { ThemeToggle } from './ThemeToggle';
 import { motion, AnimatePresence } from 'framer-motion';
-import { adminApi, publicApi } from '../lib/api';
+import { publicApi } from '../lib/api';
 
 import { useApp } from '../context/AppContext';
 
@@ -37,9 +36,16 @@ export default function Navbar() {
 
   const toggleMenu = () => setIsMenuOpen(!isMenuOpen);
   const closeMenu = () => setIsMenuOpen(false);
+  const isActive = (path) => location.pathname === path || location.pathname.startsWith(`${path}/`);
+  const navItemClass = (path) =>
+    `px-4 py-2 rounded-full transition-all duration-300 ${
+      isActive(path)
+        ? 'bg-white/10 text-white border border-white/20'
+        : 'text-foreground/90 hover:text-white hover:bg-white/5'
+    }`;
 
   return (
-    <nav className="fixed top-0 left-0 right-0 z-50 glass-morphic border-b border-white/5" data-testid="main-navbar">
+    <nav className="fixed top-0 left-0 right-0 z-50 border-b border-white/5 bg-background/70 backdrop-blur-xl" data-testid="main-navbar">
       {settings.announcement_enabled && settings.announcement_message && location.pathname === '/' && (
         <div className="bg-primary text-white py-2.5 px-4 overflow-hidden relative shadow-[0_0_20px_rgba(139,92,246,0.3)]">
           <motion.div 
@@ -66,51 +72,54 @@ export default function Navbar() {
           </Link>
 
           {/* Desktop Menu */}
-          <div className="hidden lg:flex items-center gap-4">
+          <div className="hidden lg:flex items-center gap-3">
             <ThemeToggle />
-            
-            <Button asChild variant="ghost" className="text-foreground hover:text-primary transition-colors duration-300">
-              <Link to="/products" data-testid="products-link">
+            <div className="glass-panel rounded-full px-2 py-1.5 flex items-center gap-1.5">
+              <Link to="/products" data-testid="products-link" className={navItemClass('/products')}>
                 Products
               </Link>
-            </Button>
 
-            <Button asChild variant="ghost" className="text-foreground hover:text-primary transition-colors duration-300">
-              <Link to="/contact" data-testid="contact-link">
+              {settings.referral_enabled !== false && (
+                <Link to="/referral" data-testid="referral-link" className={navItemClass('/referral')}>
+                  Refer & Earn
+                </Link>
+              )}
+
+              <Link to="/contact" data-testid="contact-link" className={navItemClass('/contact')}>
                 Contact
               </Link>
-            </Button>
+            </div>
 
             {user ? (
               <>
-                {user.is_admin ? (
-                  <>
-                    <Button asChild variant="ghost" className="text-foreground hover:text-primary transition-colors duration-300">
-                      <Link to="/admin" data-testid="admin-dashboard-link">
-                        <LayoutDashboard className="h-5 w-5 mr-2" />
-                        Dashboard
+                <div className="glass-panel rounded-full px-2 py-1.5 flex items-center gap-1.5">
+                  {user.is_admin ? (
+                    <>
+                      <Link to="/admin" data-testid="admin-dashboard-link" className={navItemClass('/admin')}>
+                        <span className="inline-flex items-center">
+                          <LayoutDashboard className="h-4 w-4 mr-2" />
+                          Dashboard
+                        </span>
                       </Link>
-                    </Button>
-                    <Button asChild variant="ghost" className="text-foreground hover:text-primary transition-colors duration-300">
-                      <Link to="/admin/chat" data-testid="admin-chat-link">
-                        <MessageCircle className="h-5 w-5 mr-2" />
-                        Chat
+                      <Link to="/admin/chat" data-testid="admin-chat-link" className={navItemClass('/admin/chat')}>
+                        <span className="inline-flex items-center">
+                          <MessageCircle className="h-4 w-4 mr-2" />
+                          Chat
+                        </span>
                       </Link>
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button asChild variant="ghost" className="relative text-foreground hover:text-primary transition-colors duration-300">
-                      <Link to="/cart" data-testid="cart-link">
+                    </>
+                  ) : (
+                    <>
+                      <Link to="/cart" data-testid="cart-link" className={`${navItemClass('/cart')} relative`}>
                         <ShoppingCart className="h-5 w-5" />
                         <AnimatePresence>
                           {cartCount > 0 && (
-                            <motion.span 
+                            <motion.span
                               key={cartCount}
                               initial={{ scale: 0.5, opacity: 0 }}
                               animate={{ scale: 1, opacity: 1 }}
                               exit={{ scale: 0.5, opacity: 0 }}
-                              className="absolute -top-1 -right-1 bg-secondary text-white text-xs rounded-full h-5 w-5 flex items-center justify-center" 
+                              className="absolute -top-1 -right-1 bg-secondary text-white text-xs rounded-full h-5 w-5 flex items-center justify-center"
                               data-testid="cart-count"
                             >
                               {cartCount}
@@ -118,21 +127,17 @@ export default function Navbar() {
                           )}
                         </AnimatePresence>
                       </Link>
-                    </Button>
-                    <Button asChild variant="ghost" className="text-foreground hover:text-primary transition-colors duration-300">
-                      <Link to="/orders" data-testid="orders-link">
+                      <Link to="/orders" data-testid="orders-link" className={navItemClass('/orders')}>
                         Orders
                       </Link>
-                    </Button>
-                    <Button asChild variant="ghost" className="text-foreground hover:text-primary transition-colors duration-300">
-                      <Link to="/profile" data-testid="profile-link">
+                      <Link to="/profile" data-testid="profile-link" className={navItemClass('/profile')}>
                         Profile
                       </Link>
-                    </Button>
-                  </>
-                )}
-                <Button 
-                  variant="ghost" 
+                    </>
+                  )}
+                </div>
+                <Button
+                  variant="ghost"
                   onClick={handleLogout}
                   className="text-foreground hover:text-destructive transition-colors duration-300"
                   data-testid="logout-button"
@@ -169,7 +174,7 @@ export default function Navbar() {
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.3, ease: "easeInOut" }}
-            className="lg:hidden glass-morphic border-t border-white/5 overflow-hidden"
+            className="lg:hidden border-t border-white/10 overflow-hidden surface-elevated backdrop-blur-2xl"
           >
             <div className="px-6 py-8 flex flex-col gap-4">
               <Link 
@@ -179,6 +184,15 @@ export default function Navbar() {
               >
                 Products
               </Link>
+              {settings.referral_enabled !== false && (
+                <Link 
+                  to="/referral" 
+                  className="text-lg font-medium hover:text-primary transition-colors"
+                  onClick={closeMenu}
+                >
+                  Refer & Earn
+                </Link>
+              )}
               <Link 
                 to="/contact" 
                 className="text-lg font-medium hover:text-primary transition-colors"

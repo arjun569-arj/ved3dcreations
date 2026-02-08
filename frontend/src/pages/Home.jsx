@@ -44,6 +44,14 @@ export default function Home() {
     fetchData();
   }, []);
 
+  useEffect(() => {
+    if (heroImages.length <= 1) return;
+    const interval = setInterval(() => {
+      setCurrentImageIndex((prev) => (prev + 1) % heroImages.length);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [heroImages.length]);
+
   const categoryImages = {
     'keychains': 'https://images.unsplash.com/photo-1678081624272-f41898308070?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDN8MHwxfHNlYXJjaHwyfHxjdXRlJTIwM2QlMjBwcmludGVkJTIwa2V5Y2hhaW4lMjBjaGFyYWN0ZXJ8ZW58MHx8fHwxNzY3ODk2MTI4fDA&ixlib=rb-4.1.0&q=85',
     'toys': 'https://images.unsplash.com/photo-1620062110593-4b3c37545aff?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1NzZ8MHwxfHNlYXJjaHwyfHwzZCUyMHByaW50ZWQlMjBhcnRpY3VsYXRlZCUyMGRyYWdvbiUyMHRveXxlbnwwfHx8fDE3Njc4OTYxMDd8MA&ixlib=rb-4.1.0&q=85',
@@ -56,7 +64,7 @@ export default function Home() {
     <div className="min-h-screen pt-28 md:pt-32" data-testid="home-page">
       <SEO title="Home" description="Explore our curated collection of 3D printed masterpieces, from functional accessories to decorative marvels." />
       <section className="relative min-h-[90vh] flex items-center overflow-hidden" data-testid="hero-section">
-        <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.15), transparent 70%)' }} />
+        <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 10% 20%, rgba(236, 72, 153, 0.17), transparent 38%), radial-gradient(circle at 85% 30%, rgba(6, 182, 212, 0.16), transparent 42%), radial-gradient(circle at 50% 80%, rgba(139, 92, 246, 0.12), transparent 55%)' }} />
         
         <div className="max-w-7xl mx-auto px-6 md:px-12 w-full relative z-10">
           <div className="grid lg:grid-cols-2 gap-12 items-center">
@@ -78,7 +86,7 @@ export default function Home() {
                 </span>
               </h1>
               
-              <p className="text-base md:text-lg leading-relaxed text-muted-foreground max-w-xl" data-testid="hero-description">
+              <p className="text-base md:text-xl leading-relaxed text-muted-foreground max-w-xl" data-testid="hero-description">
                 Transform your imagination into tangible art. Explore our curated collection of 3D printed masterpieces, from functional accessories to decorative marvels.
               </p>
 
@@ -91,7 +99,28 @@ export default function Home() {
                   Explore Collections
                   <ArrowRight className="ml-2 h-5 w-5" />
                 </Button>
-                
+                <Button
+                  asChild
+                  variant="outline"
+                  className="w-full sm:w-auto rounded-full px-8 py-6 text-lg border-white/20 bg-white/5 hover:bg-white/10"
+                >
+                  <Link to="/contact">Custom Order Inquiry</Link>
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-3">
+                <div className="glass-panel rounded-2xl px-4 py-3">
+                  <p className="text-xs uppercase tracking-widest text-muted-foreground">Collections</p>
+                  <p className="text-2xl font-bold">{categories.length || '--'}</p>
+                </div>
+                <div className="glass-panel rounded-2xl px-4 py-3">
+                  <p className="text-xs uppercase tracking-widest text-muted-foreground">Made in India</p>
+                  <p className="text-2xl font-bold">100%</p>
+                </div>
+                <div className="glass-panel rounded-2xl px-4 py-3 col-span-2 sm:col-span-1">
+                  <p className="text-xs uppercase tracking-widest text-muted-foreground">Design-first</p>
+                  <p className="text-2xl font-bold">3D+</p>
+                </div>
               </div>
             </motion.div>
 
@@ -101,14 +130,14 @@ export default function Home() {
               transition={{ duration: 0.7, delay: 0.2 }}
               className="relative"
             >
-              <div className="relative z-10 aspect-square">
+              <div className="relative z-10 aspect-square hero-shine">
                 <AnimatePresence mode="wait">
                   {heroImages.length > 0 && (
                     <motion.img
                       key={currentImageIndex}
                       src={getImageUrl(heroImages[currentImageIndex]?.url)}
                       alt={heroImages[currentImageIndex]?.title || "3D Printed Products"}
-                      className="w-full h-full object-cover rounded-2xl neon-border"
+                      className="w-full h-full object-cover rounded-3xl neon-border"
                       initial={{ opacity: 0, scale: 0.95 }}
                       animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.95 }}
@@ -176,7 +205,7 @@ export default function Home() {
                   data-testid={`category-card-${category.slug}`}
                 >
                   <Link to={`/products?category=${category.slug || category.id}`}>
-                    <div className="group relative overflow-hidden rounded-2xl glass-morphic hover:border-primary/30 transition-all duration-500">
+                    <div className="group relative overflow-hidden rounded-3xl glass-panel hover:border-primary/30 transition-all duration-500 hover:-translate-y-1">
                       <div className="aspect-square overflow-hidden">
                         <img
                           src={getImageUrl(category.image || categoryImages[category.slug] || 'https://images.unsplash.com/photo-1620062110593-4b3c37545aff')}
@@ -213,13 +242,14 @@ export default function Home() {
       </section>
 
       {/* Newsletter Section */}
-      <section className="py-20 px-6 md:px-12 bg-gradient-to-r from-primary/10 via-accent/10 to-secondary/10" data-testid="newsletter-section">
+      <section className="py-20 px-6 md:px-12" data-testid="newsletter-section">
         <div className="max-w-4xl mx-auto text-center">
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6 }}
+            className="surface-elevated rounded-3xl border border-white/10 px-6 py-14 md:px-12"
           >
             <h2 className="text-3xl md:text-4xl font-semibold tracking-tight mb-4">Stay Connected</h2>
             <p className="text-base md:text-lg text-muted-foreground mb-8">

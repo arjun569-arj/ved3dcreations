@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Filter, Package, Search, Star } from 'lucide-react';
@@ -58,37 +58,16 @@ export default function Products() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    fetchCategories();
-    const categoryParam = searchParams.get('category');
-    if (categoryParam) {
-      setSelectedCategory(categoryParam);
-    }
-    const searchParam = searchParams.get('search');
-    if (searchParam) {
-      setSearchQuery(searchParam);
-    }
-  }, [searchParams]);
-
-  useEffect(() => {
-    const delayDebounceFn = setTimeout(() => {
-      fetchProducts();
-      window.scrollTo(0, 0);
-    }, 300);
-
-    return () => clearTimeout(delayDebounceFn);
-  }, [selectedCategory, searchQuery, minPrice, maxPrice]);
-
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     try {
       const response = await axios.get(`${API}/categories`);
       setCategories(response.data);
     } catch (error) {
       console.error('Failed to fetch categories:', error);
     }
-  };
+  }, []);
 
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     try {
       const params = new URLSearchParams();
       if (selectedCategory !== 'all') {
@@ -114,7 +93,28 @@ export default function Products() {
     } catch (error) {
       console.error('Failed to fetch products:', error);
     }
-  };
+  }, [selectedCategory, searchQuery, minPrice, maxPrice]);
+
+  useEffect(() => {
+    fetchCategories();
+    const categoryParam = searchParams.get('category');
+    if (categoryParam) {
+      setSelectedCategory(categoryParam);
+    }
+    const searchParam = searchParams.get('search');
+    if (searchParam) {
+      setSearchQuery(searchParam);
+    }
+  }, [searchParams, fetchCategories]);
+
+  useEffect(() => {
+    const delayDebounceFn = setTimeout(() => {
+      fetchProducts();
+      window.scrollTo(0, 0);
+    }, 300);
+
+    return () => clearTimeout(delayDebounceFn);
+  }, [fetchProducts]);
 
   return (
     <div className="min-h-screen pt-32 px-6 md:px-12 pb-20" data-testid="products-page">

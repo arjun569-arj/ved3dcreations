@@ -17,7 +17,7 @@ export default function AdminUsers() {
   }, []);
 
   const fetchUsers = async () => {
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       const response = await axios.get(`${API}/admin/users`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -35,7 +35,7 @@ export default function AdminUsers() {
       return;
     }
 
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       await axios.delete(`${API}/admin/users/${userId}`, {
         headers: { Authorization: `Bearer ${token}` }

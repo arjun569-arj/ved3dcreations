@@ -1,2 +1,8 @@
 mobile
 COMPLETE_NARRATION.md
+
+# Local secrets
+.env
+backend/.env
+frontend/.env
+*.env.local

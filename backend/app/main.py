@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import asyncio
 import logging
+import os
 import uuid
 from datetime import datetime, timezone
 import cloudinary
@@ -11,7 +12,7 @@ from .core.middleware import RateLimitMiddleware
 from .core.tasks import cleanup_pending_orders, generate_sitemap
 from .core.security import hash_password
 from .models.schemas import User
-from .routes import auth, products, cart, orders, admin, core, chat
+from .routes import auth, products, cart, orders, admin, core, chat, referral
 
 # Configure logging
 logging.basicConfig(
@@ -56,21 +57,20 @@ app.add_middleware(RateLimitMiddleware, max_requests=100, window_seconds=60)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    allow_origin_regex=r"https://.*\.ved3dcreations\.com",
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"]
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"]
 )
 
 # Routes
 app.include_router(core.router, prefix="/api", tags=["core"])
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
-app.include_router(auth.router, prefix="/api", tags=["auth-alias"])
 app.include_router(products.router, prefix="/api", tags=["products"])
 app.include_router(cart.router, prefix="/api/cart", tags=["cart"])
 app.include_router(orders.router, prefix="/api/orders", tags=["orders"])
 app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
 app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
+app.include_router(referral.router, prefix="/api/referral", tags=["referral"])
 
 @app.on_event("startup")
 async def startup_event():
@@ -102,20 +102,22 @@ async def startup_event():
     asyncio.create_task(cleanup_pending_orders())
     asyncio.create_task(generate_sitemap())
     
-    # Initialize DB with admin and default data if needed
-    admin_email = "admin@3dstore.com"
-    admin_exists = await db.users.find_one({"email": admin_email})
-    if not admin_exists:
-        admin_user = User(
-            email=admin_email,
-            name="Admin",
-            is_admin=True
-        )
-        doc = admin_user.model_dump()
-        doc["password"] = hash_password("Admin@123")
-        doc["created_at"] = doc["created_at"].isoformat()
-        await db.users.insert_one(doc)
-        logger.info("Default admin created: admin@3dstore.com / Admin@123")
+    # Optional admin bootstrap. Create only when explicit credentials are provided.
+    admin_email = os.environ.get("DEFAULT_ADMIN_EMAIL")
+    admin_password = os.environ.get("DEFAULT_ADMIN_PASSWORD")
+    if admin_email and admin_password:
+        admin_exists = await db.users.find_one({"email": admin_email.lower()})
+        if not admin_exists:
+            admin_user = User(
+                email=admin_email.lower(),
+                name=os.environ.get("DEFAULT_ADMIN_NAME", "Admin"),
+                is_admin=True
+            )
+            doc = admin_user.model_dump()
+            doc["password"] = hash_password(admin_password)
+            doc["created_at"] = doc["created_at"].isoformat()
+            await db.users.insert_one(doc)
+            logger.info("Initial admin created from environment configuration")
 
     # Default hero images
     hero_count = await db.hero_images.count_documents({})

@@ -4,10 +4,30 @@ from ..core.database import db
 from ..models.schemas import ChatSession, ChatMessage
 from ..core.security import get_current_user, get_admin_user
 from ..services.ai import get_ai_response
+from ..core.config import settings
 from datetime import datetime, timezone
 import uuid
+import time
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
+_chat_rate_map = {}
+
+def enforce_chat_rate_limit(user_id: str):
+    now = time.time()
+    window = settings.CHAT_RATE_LIMIT_WINDOW_SECONDS
+    max_count = settings.CHAT_RATE_LIMIT_COUNT
+    recent = _chat_rate_map.get(user_id, [])
+    recent = [ts for ts in recent if now - ts < window]
+    if len(recent) >= max_count:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many messages. Please wait {window} seconds and try again."
+        )
+    recent.append(now)
+    _chat_rate_map[user_id] = recent
 
 @router.post("/sessions", response_model=ChatSession)
 async def create_session(user: dict = Depends(get_current_user)):
@@ -75,10 +95,18 @@ async def send_message(session_id: str, message_data: dict = Body(...), user: di
     session = await db.chat_sessions.find_one({"id": session_id, "user_id": user["id"]})
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
+
+    message_text = (message_data.get("message") or "").strip()
+    if not message_text:
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
+    if len(message_text) > 1000:
+        raise HTTPException(status_code=400, detail="Message is too long (max 1000 characters)")
+
+    enforce_chat_rate_limit(user["id"])
     
     new_message = ChatMessage(
-        sender=message_data.get("sender", "user"),
-        message=message_data.get("message"),
+        sender="user",
+        message=message_text,
         timestamp=datetime.now(timezone.utc)
     )
     
@@ -92,6 +120,7 @@ async def send_message(session_id: str, message_data: dict = Body(...), user: di
     
     # Trigger AI response if it's a user message and AI is enabled
     if new_message.sender == "user":
+        ai_start = time.perf_counter()
         # Get AI response
         ai_reply_text = await get_ai_response(session["messages"] + [new_message.model_dump()])
         ai_message = ChatMessage(
@@ -106,6 +135,7 @@ async def send_message(session_id: str, message_data: dict = Body(...), user: di
                 "$set": {"updated_at": datetime.now(timezone.utc)}
             }
         )
+        logger.info("chat.ai.reply session_id=%s user_id=%s latency_ms=%s", session_id, user["id"], int((time.perf_counter() - ai_start) * 1000))
         return ai_message
 
     return new_message
@@ -120,10 +150,16 @@ async def admin_reply(session_id: str, message_data: dict = Body(...), admin: di
     session = await db.chat_sessions.find_one({"id": session_id})
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
+
+    message_text = (message_data.get("message") or "").strip()
+    if not message_text:
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
+    if len(message_text) > 1000:
+        raise HTTPException(status_code=400, detail="Message is too long (max 1000 characters)")
     
     new_message = ChatMessage(
         sender="admin",
-        message=message_data.get("message"),
+        message=message_text,
         timestamp=datetime.now(timezone.utc)
     )
     

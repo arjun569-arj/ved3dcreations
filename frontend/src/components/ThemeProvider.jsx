@@ -8,7 +8,7 @@ const ThemeContext = createContext({
 export function ThemeProvider({ children, defaultTheme = 'dark', storageKey = 'ved3d-theme', ...props }) {
   const [theme, setTheme] = useState(() => {
     if (typeof window !== 'undefined') {
-      return localStorage.getItem(storageKey) || defaultTheme;
+      return sessionStorage.getItem(storageKey) || defaultTheme;
     }
     return defaultTheme;
   });
@@ -29,7 +29,7 @@ export function ThemeProvider({ children, defaultTheme = 'dark', storageKey = 'v
   const value = {
     theme,
     setTheme: (newTheme) => {
-      localStorage.setItem(storageKey, newTheme);
+      sessionStorage.setItem(storageKey, newTheme);
       setTheme(newTheme);
     },
   };

@@ -4,6 +4,7 @@ from datetime import datetime, timezone, timedelta
 from ..models.schemas import StoreSettings, AdminChangePassword
 from ..core.database import db
 from ..core.security import get_admin_user, verify_password, hash_password
+from ..core.utils import process_referral_reward, reverse_referral_reward
 from ..services.email import send_email
 import logging
 
@@ -51,6 +52,7 @@ async def get_admin_stats():
     total_users = await db.users.count_documents({})
     total_orders = await db.orders.count_documents({"order_status": {"$ne": "cancelled"}, "payment_status": {"$in": ["paid", "Cash on Delivery"]}})
     total_products = await db.products.count_documents({})
+    pending_encashments = await db.encashment_requests.count_documents({"status": "pending"})
     
     orders = await db.orders.find(
         {"order_status": {"$ne": "cancelled"}, "payment_status": {"$in": ["paid", "Cash on Delivery"]}}, 
@@ -62,7 +64,8 @@ async def get_admin_stats():
         "total_users": total_users,
         "total_orders": total_orders,
         "total_products": total_products,
-        "total_revenue": total_revenue
+        "total_revenue": total_revenue,
+        "pending_encashments": pending_encashments
     }
 
 @router.get("/analytics", dependencies=[Depends(get_admin_user)])
@@ -130,7 +133,14 @@ async def get_admin_analytics(start_date: Optional[str] = None, end_date: Option
 async def get_admin_settings():
     settings = await db.settings.find_one({}, {"_id": 0})
     if not settings:
-        return {"razorpay_enabled": True, "announcement_message": "", "announcement_enabled": False}
+        return {
+            "razorpay_enabled": True,
+            "announcement_message": "",
+            "announcement_enabled": False,
+            "referral_enabled": True,
+        }
+    if "referral_enabled" not in settings:
+        settings["referral_enabled"] = True
     return settings
 
 @router.put("/settings", dependencies=[Depends(get_admin_user)])
@@ -169,6 +179,14 @@ async def update_order_status(order_id: str, status_data: dict):
         if field in status_data: update_fields[field] = status_data[field]
     
     await db.orders.update_one({"id": order_id}, {"$set": update_fields})
+    
+    # Process referral reward if delivered
+    if order_status == "delivered":
+        updated_order = await db.orders.find_one({"id": order_id}, {"_id": 0})
+        await process_referral_reward(updated_order)
+    elif order_status == "cancelled":
+        # If a rewarded order is later cancelled, reverse the previously granted cashback.
+        await reverse_referral_reward(order)
     
     # Send status update email
     try:
@@ -225,3 +243,85 @@ async def get_subscriptions():
         if isinstance(sub.get("subscribed_at"), str):
             sub["subscribed_at"] = datetime.fromisoformat(sub["subscribed_at"])
     return subscriptions
+
+@router.get("/encashment-requests", dependencies=[Depends(get_admin_user)])
+async def get_encashment_requests(status: Optional[str] = None):
+    query = {}
+    if status:
+        query["status"] = status
+    
+    requests = await db.encashment_requests.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    for req in requests:
+        if isinstance(req.get("created_at"), str):
+            req["created_at"] = datetime.fromisoformat(req["created_at"])
+    return requests
+
+@router.put("/encashment-requests/{request_id}", dependencies=[Depends(get_admin_user)])
+async def update_encashment_status(request_id: str, status_data: dict):
+    new_status = status_data.get("status")
+    reason = status_data.get("reason", "No reason provided")
+    
+    if new_status not in ["approved", "rejected"]:
+        raise HTTPException(status_code=400, detail="Invalid status")
+    
+    request = await db.encashment_requests.find_one({"id": request_id}, {"_id": 0})
+    if not request:
+        raise HTTPException(status_code=404, detail="Request not found")
+    
+    if request["status"] != "pending":
+        raise HTTPException(status_code=400, detail="Request is already processed")
+    
+    user = await db.users.find_one({"id": request["user_id"]}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    update_doc = {
+        "status": new_status, 
+        "processed_at": datetime.now(timezone.utc).isoformat()
+    }
+    if new_status == "rejected":
+        update_doc["rejection_reason"] = reason
+
+    await db.encashment_requests.update_one(
+        {"id": request_id},
+        {"$set": update_doc}
+    )
+    
+    if new_status == "approved":
+        # Credits were already deducted at request time
+        email_content = f"""
+        <html>
+        <body>
+            <h2 style="color: #8b5cf6;">Encashment Approved! ✅</h2>
+            <p>Hi {user['name']},</p>
+            <p>Your request to encash {request['amount']} credits has been approved.</p>
+            <p>The amount will be processed and sent to your registered payment method shortly.</p>
+            <p>Thank you for being part of Ved3dCreations!</p>
+        </body>
+        </html>
+        """
+        await send_email(user["email"], "Encashment Request Approved - Ved3dCreations", email_content)
+    
+    elif new_status == "rejected":
+        # Refund credits back to user
+        await db.users.update_one(
+            {"id": request["user_id"]},
+            {"$inc": {"credits": request["amount"]}}
+        )
+        
+        # Send rejection email
+        email_content = f"""
+        <html>
+        <body>
+            <h2 style="color: #ef4444;">Encashment Request Rejected</h2>
+            <p>Hi {user['name']},</p>
+            <p>Your request to encash {request['amount']} credits has been rejected.</p>
+            <p><strong>Reason:</strong> {reason}</p>
+            <p>The credits have been refunded to your account.</p>
+            <p>If you have any questions, please contact us.</p>
+        </body>
+        </html>
+        """
+        await send_email(user["email"], "Encashment Request Update - Ved3dCreations", email_content)
+
+    return {"message": f"Request {new_status} successfully"}

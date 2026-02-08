@@ -22,7 +22,7 @@ const ChatWidget = () => {
     if (user && isOpen && !sessionId) {
       loadMySession();
     }
-  }, [user, isOpen]);
+  }, [user, isOpen, sessionId]);
 
   useEffect(() => {
     if (scrollRef.current) {

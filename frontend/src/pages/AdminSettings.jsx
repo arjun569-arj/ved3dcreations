@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { CreditCard, Save, Megaphone, Lock } from 'lucide-react';
+import { CreditCard, Save, Megaphone, Lock, Users } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Label } from '../components/ui/label';
 import { Input } from '../components/ui/input';
@@ -15,7 +15,8 @@ export default function AdminSettings() {
   const [settings, setSettings] = useState({ 
     razorpay_enabled: true,
     announcement_message: '',
-    announcement_enabled: false
+    announcement_enabled: false,
+    referral_enabled: true
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -31,12 +32,17 @@ export default function AdminSettings() {
   }, []);
 
   const fetchSettings = async () => {
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       const response = await axios.get(`${API}/admin/settings`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      setSettings(response.data);
+      setSettings({
+        razorpay_enabled: response.data.razorpay_enabled ?? true,
+        announcement_message: response.data.announcement_message ?? '',
+        announcement_enabled: response.data.announcement_enabled ?? false,
+        referral_enabled: response.data.referral_enabled ?? true
+      });
     } catch (error) {
       console.error('Failed to fetch settings:', error);
       toast.error('Failed to load settings');
@@ -46,7 +52,7 @@ export default function AdminSettings() {
   };
 
   const handleSave = async () => {
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     setSaving(true);
     try {
       await axios.put(`${API}/admin/settings`, settings, {
@@ -68,7 +74,7 @@ export default function AdminSettings() {
       return;
     }
 
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     setChangingPassword(true);
     try {
       await axios.post(`${API}/admin/change-password`, {
@@ -166,6 +172,25 @@ export default function AdminSettings() {
                 <Switch 
                   checked={settings.razorpay_enabled}
                   onCheckedChange={(checked) => setSettings({ ...settings, razorpay_enabled: checked })}
+                  className="data-[state=checked]:bg-primary"
+                />
+              </div>
+            </div>
+
+            <div className="glass-morphic rounded-2xl p-6 md:p-8 border border-white/10">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className="h-12 w-12 rounded-2xl bg-primary/10 flex items-center justify-center">
+                    <Users className="h-6 w-6 text-primary" />
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-semibold mb-1">Referral Program</h3>
+                    <p className="text-muted-foreground">Enable or disable the entire referral and rewards system</p>
+                  </div>
+                </div>
+                <Switch 
+                  checked={settings.referral_enabled}
+                  onCheckedChange={(checked) => setSettings({ ...settings, referral_enabled: checked })}
                   className="data-[state=checked]:bg-primary"
                 />
               </div>

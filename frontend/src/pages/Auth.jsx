@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import React, { useState, useEffect } from "react";
+import { useNavigate, Link, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { User, Mail, Lock, Sparkles } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -15,13 +15,43 @@ const API = `${BACKEND_URL}/api`;
 export default function Auth() {
   const { login } = useApp();
   const [isLogin, setIsLogin] = useState(true);
+  const [referrerName, setReferrerName] = useState("");
   const [formData, setFormData] = useState({
     email: "",
     password: "",
     name: "",
+    referral_code: "",
   });
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const ref = params.get("ref");
+    if (ref) {
+      setFormData(prev => ({ ...prev, referral_code: ref }));
+      setIsLogin(false); // Switch to register mode if referral link used
+      fetchReferrerName(ref);
+    }
+  }, [location]);
+
+  const fetchReferrerName = async (code) => {
+    if (!code) return;
+    try {
+      // First check if referral program is enabled
+      const settingsRes = await axios.get(`${API}/settings`);
+      if (settingsRes.data.referral_enabled === false) {
+        return;
+      }
+      
+      const response = await axios.get(`${API}/auth/referrer/${code}`);
+      setReferrerName(response.data.name);
+    } catch (error) {
+      console.error("Failed to fetch referrer name:", error);
+      setReferrerName("");
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -66,6 +96,15 @@ export default function Auth() {
               <Sparkles className="h-4 w-4" />
               {isLogin ? "Welcome Back" : "Join Us"}
             </div>
+            {referrerName && !isLogin && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="mb-4 p-3 rounded-xl bg-primary/10 border border-primary/20 text-primary text-sm font-medium"
+              >
+                🎁 You were invited by <span className="font-bold">{referrerName}</span>
+              </motion.div>
+            )}
             <h2 className="text-3xl font-bold" data-testid="auth-title">
               {isLogin ? "Login" : "Create Account"}
             </h2>
@@ -143,6 +182,28 @@ export default function Auth() {
                 />
               </div>
             </div>
+
+            {!isLogin && (
+              <div className="space-y-2">
+                <Label htmlFor="referral_code" className="text-foreground">
+                  Referral Code (Optional)
+                </Label>
+                <div className="relative">
+                  <Sparkles className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+                  <Input
+                    id="referral_code"
+                    type="text"
+                    placeholder="Enter referral code"
+                    value={formData.referral_code}
+                    onChange={(e) =>
+                      setFormData({ ...formData, referral_code: e.target.value })
+                    }
+                    onBlur={(e) => fetchReferrerName(e.target.value)}
+                    className="pl-10 bg-white/5 border-white/10 focus:border-primary/50 focus:ring-primary/20 h-12"
+                  />
+                </div>
+              </div>
+            )}
 
             <Button
               type="submit"

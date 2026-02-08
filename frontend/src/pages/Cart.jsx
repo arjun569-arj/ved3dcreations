@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Trash2, ShoppingBag, Plus, Minus } from 'lucide-react';
@@ -56,13 +56,8 @@ export default function Cart() {
   });
   const navigate = useNavigate();
 
-  useEffect(() => {
-    fetchCart();
-    fetchUserProfile();
-  }, []);
-
-  const fetchUserProfile = async () => {
-    const token = localStorage.getItem('token');
+  const fetchUserProfile = useCallback(async () => {
+    const token = sessionStorage.getItem('token');
     if (!token) return;
     try {
       const response = await axios.get(`${API}/profile`, {
@@ -72,10 +67,10 @@ export default function Cart() {
     } catch (error) {
       console.error('Failed to fetch profile:', error);
     }
-  };
+  }, []);
 
-  const fetchCart = async () => {
-    const token = localStorage.getItem('token');
+  const fetchCart = useCallback(async () => {
+    const token = sessionStorage.getItem('token');
     try {
       const response = await axios.get(`${API}/cart`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -94,10 +89,15 @@ export default function Cart() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [setCartCount]);
+
+  useEffect(() => {
+    fetchCart();
+    fetchUserProfile();
+  }, [fetchCart, fetchUserProfile]);
 
   const removeFromCart = async (productId, color, note) => {
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     let url = `${API}/cart/item/${productId}?`;
     if (color) url += `color=${encodeURIComponent(color)}&`;
     if (note) url += `note=${encodeURIComponent(note)}`;
@@ -118,7 +118,7 @@ export default function Cart() {
       return;
     }
 
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       await axios.put(`${API}/cart/update`, 
         { product_id: productId, quantity: newQuantity, color: color, note: note },

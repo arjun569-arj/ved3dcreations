@@ -67,7 +67,7 @@ function ReviewModal({
     }
 
     setSubmitting(true);
-    const token = localStorage.getItem("token");
+    const token = sessionStorage.getItem("token");
     try {
       await axios.post(
         `${API}/products/${productId}/reviews`,
@@ -171,7 +171,7 @@ export default function Orders() {
   }, []);
 
   const fetchOrders = async () => {
-    const token = localStorage.getItem("token");
+    const token = sessionStorage.getItem("token");
     try {
       const response = await axios.get(`${API}/orders`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -188,7 +188,7 @@ export default function Orders() {
     if (!window.confirm("Are you sure you want to cancel this order?")) return;
 
     setCancelling(true);
-    const token = localStorage.getItem("token");
+    const token = sessionStorage.getItem("token");
     try {
       await axios.post(
         `${API}/orders/${orderId}/cancel`,

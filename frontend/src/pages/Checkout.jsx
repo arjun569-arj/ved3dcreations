@@ -10,11 +10,13 @@ import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group';
 import { toast } from 'sonner';
 import axios from 'axios';
 import { INDIAN_STATES, MAJOR_INDIAN_CITIES } from '../lib/constants';
+import { useApp } from '../context/AppContext';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
-export default function Checkout({ setCartCount }) {
+export default function Checkout() {
+  const { fetchCartCount } = useApp();
   const [cart, setCart] = useState({ items: [] });
   const [products, setProducts] = useState({});
   const [paymentMethod, setPaymentMethod] = useState('razorpay');
@@ -29,6 +31,8 @@ export default function Checkout({ setCartCount }) {
   });
   const [processing, setProcessing] = useState(false);
   const [loadingPincode, setLoadingPincode] = useState(false);
+  const [userCredits, setUserCredits] = useState(0);
+  const [useCredits, setUseCredits] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -63,7 +67,7 @@ export default function Checkout({ setCartCount }) {
   }, [shippingAddress.pincode]);
 
   const fetchUserProfile = async () => {
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     if (!token) return;
     try {
       const response = await axios.get(`${API}/profile`, {
@@ -71,6 +75,7 @@ export default function Checkout({ setCartCount }) {
       });
       const profile = response.data;
       if (profile) {
+        setUserCredits(profile.credits || 0);
         setShippingAddress(prev => {
           const newAddress = { ...prev };
           if (profile.name) newAddress.fullName = profile.name;
@@ -116,7 +121,7 @@ export default function Checkout({ setCartCount }) {
   };
 
   const fetchCart = async () => {
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       const response = await axios.get(`${API}/cart`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -135,7 +140,7 @@ export default function Checkout({ setCartCount }) {
   };
 
   const saveUserProfile = async () => {
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     if (!token) return;
     try {
       await axios.put(
@@ -152,8 +157,8 @@ export default function Checkout({ setCartCount }) {
   };
 
   const handleRazorpayPayment = async (razorpayOrderId, backendOrderId, amount) => {
-    const token = localStorage.getItem('token');
-    const user = JSON.parse(localStorage.getItem('user'));
+    const token = sessionStorage.getItem('token');
+    const user = JSON.parse(sessionStorage.getItem('user'));
 
     const options = {
       key: settings.razorpay_key_id,
@@ -175,7 +180,7 @@ export default function Checkout({ setCartCount }) {
             { headers: { Authorization: `Bearer ${token}` } }
           );
           await saveUserProfile();
-          setCartCount(0);
+          await fetchCartCount();
           toast.success('Order placed successfully!');
           navigate('/orders');
         } catch (error) {
@@ -235,7 +240,7 @@ export default function Checkout({ setCartCount }) {
     }
 
     setProcessing(true);
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     const totalAmount = total;
 
     try {
@@ -244,9 +249,10 @@ export default function Checkout({ setCartCount }) {
         `${API}/orders`,
         {
           items: cart.items,
-          total_amount: totalAmount,
+          total_amount: total,
           shipping_address: shippingAddress,
-          payment_method: paymentMethod
+          payment_method: paymentMethod,
+          credits_used: creditsToApply
         },
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -257,15 +263,17 @@ export default function Checkout({ setCartCount }) {
         const razorpayOrderResponse = await axios.post(
           `${API}/orders/create-razorpay-order`,
           { 
-            amount: totalAmount,
+            amount: total,
             items: cart.items,
-            shipping_address: shippingAddress
+            shipping_address: shippingAddress,
+            credits_used: creditsToApply
           },
           { headers: { Authorization: `Bearer ${token}` } }
         );
-        await handleRazorpayPayment(razorpayOrderResponse.data.id, backendOrderId, totalAmount);
+        await handleRazorpayPayment(razorpayOrderResponse.data.id, backendOrderId, total);
       } else {
         await saveUserProfile();
+        await fetchCartCount();
         toast.success('Order placed successfully!');
         navigate('/orders');
       }
@@ -283,7 +291,9 @@ export default function Checkout({ setCartCount }) {
   const isBangalore = shippingAddress.city?.toLowerCase().includes('bangalore') || shippingAddress.city?.toLowerCase().includes('bengaluru');
   const shippingLimit = isBangalore ? 500 : 1500;
   const shipping = subtotal >= shippingLimit ? 0 : 150;
-  const total = subtotal + shipping;
+  const totalBeforeCredits = subtotal + shipping;
+  const creditsToApply = useCredits ? Math.min(userCredits, totalBeforeCredits) : 0;
+  const total = totalBeforeCredits - creditsToApply;
 
   return (
     <div className="min-h-screen pt-32 px-6 md:px-12 pb-20" data-testid="checkout-page">
@@ -424,6 +434,31 @@ export default function Checkout({ setCartCount }) {
                 <div className="glass-morphic rounded-2xl p-6 sticky top-32" data-testid="order-summary">
                   <h2 className="text-2xl font-semibold mb-6">Order Summary</h2>
                   
+                  {/* Credits Usage */}
+                  {userCredits > 0 && (
+                    <div className="mb-6 p-4 rounded-xl bg-primary/10 border border-primary/20">
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <Wallet className="h-4 w-4 text-primary" />
+                          <span className="text-sm font-medium">Use Credits</span>
+                        </div>
+                        <span className="text-sm font-bold text-primary">₹{userCredits.toFixed(2)}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          id="useCredits"
+                          checked={useCredits}
+                          onChange={(e) => setUseCredits(e.target.checked)}
+                          className="h-4 w-4 rounded border-white/10 bg-white/5 text-primary focus:ring-primary cursor-pointer"
+                        />
+                        <Label htmlFor="useCredits" className="text-xs text-muted-foreground cursor-pointer">
+                          Apply credits to this order
+                        </Label>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="space-y-4 mb-6">
                     {cart.items?.map((item) => {
                       const product = products[item.product_id];
@@ -445,6 +480,12 @@ export default function Checkout({ setCartCount }) {
                         <span>Shipping</span>
                         <span>{shipping === 0 ? <span className="text-accent font-semibold">FREE</span> : `₹${shipping.toFixed(2)}`}</span>
                       </div>
+                      {creditsToApply > 0 && (
+                        <div className="flex justify-between text-sm text-primary font-medium">
+                          <span>Credits Applied</span>
+                          <span>-₹{creditsToApply.toFixed(2)}</span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="bg-white/5 rounded-xl p-4 border border-white/10 space-y-2">

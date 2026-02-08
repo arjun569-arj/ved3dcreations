@@ -8,6 +8,7 @@ import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
 import Orders from './pages/Orders';
 import Profile from './pages/Profile';
+import Referral from './pages/Referral';
 import Contact from './pages/Contact';
 import Auth from './pages/Auth';
 import ForgotPassword from './pages/ForgotPassword';
@@ -23,6 +24,7 @@ import AdminHero from './pages/AdminHero';
 import AdminSettings from './pages/AdminSettings';
 import AdminAnalytics from './pages/AdminAnalytics';
 import AdminChat from './pages/AdminChat';
+import AdminEncashment from './pages/AdminEncashment';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ChatWidget from './components/ChatWidget';
@@ -72,6 +74,7 @@ function App() {
             <Route path="/checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
             <Route path="/orders" element={<ProtectedRoute><Orders /></ProtectedRoute>} />
             <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+            <Route path="/referral" element={<Referral />} />
             <Route path="/login" element={<Auth />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
@@ -86,6 +89,7 @@ function App() {
             <Route path="/admin/settings" element={<ProtectedRoute adminOnly><AdminSettings /></ProtectedRoute>} />
             <Route path="/admin/analytics" element={<ProtectedRoute adminOnly><AdminAnalytics /></ProtectedRoute>} />
             <Route path="/admin/chat" element={<ProtectedRoute adminOnly><AdminChat /></ProtectedRoute>} />
+            <Route path="/admin/encashment" element={<ProtectedRoute adminOnly><AdminEncashment /></ProtectedRoute>} />
           </Routes>
           <Footer />
           <ChatWidget />

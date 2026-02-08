@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ShoppingCart, Play, Package, Check, Star, User, Plus, Minus, FileText } from 'lucide-react';
@@ -67,12 +67,7 @@ export default function ProductDetail() {
     productName: "",
   });
 
-  useEffect(() => {
-    fetchProduct();
-    fetchReviews();
-  }, [slug]);
-
-  const fetchProduct = async () => {
+  const fetchProduct = useCallback(async () => {
     try {
       // Try to fetch by slug first
       const response = await axios.get(`${API}/products/slug/${slug}`);
@@ -90,9 +85,9 @@ export default function ProductDetail() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [slug, navigate]);
 
-  const fetchReviews = async () => {
+  const fetchReviews = useCallback(async () => {
     try {
       // Try to fetch reviews by slug
       const response = await axios.get(`${API}/products/slug/${slug}/reviews`);
@@ -106,10 +101,15 @@ export default function ProductDetail() {
         console.error('Failed to fetch reviews:', innerError);
       }
     }
-  };
+  }, [slug]);
+
+  useEffect(() => {
+    fetchProduct();
+    fetchReviews();
+  }, [fetchProduct, fetchReviews]);
 
   const handleAddToCart = async () => {
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     if (!token) {
       toast.error('Please login to add items to cart');
       navigate('/login');

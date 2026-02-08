@@ -78,7 +78,7 @@ export default function AdminProducts() {
     formDataUpload.append('file', file);
 
     setUploading(true);
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       const response = await axios.post(`${API}/upload`, formDataUpload, {
         headers: {
@@ -107,7 +107,7 @@ export default function AdminProducts() {
   };
 
   const fetchProducts = async () => {
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       const response = await axios.get(`${API}/products`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -129,7 +129,7 @@ export default function AdminProducts() {
 
   const handleAddProduct = async (e) => {
     e.preventDefault();
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
 
     try {
       const response = await axios.post(
@@ -158,7 +158,7 @@ export default function AdminProducts() {
 
   const handleUpdateProduct = async (e) => {
     e.preventDefault();
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
 
     try {
       await axios.put(
@@ -188,7 +188,7 @@ export default function AdminProducts() {
   const handleDeleteProduct = async (productId) => {
     if (!window.confirm('Are you sure you want to delete this product?')) return;
 
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       await axios.delete(`${API}/products/${productId}`, {
         headers: { Authorization: `Bearer ${token}` }

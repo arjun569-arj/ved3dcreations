@@ -27,7 +27,7 @@ export default function AdminAnalytics() {
   const fetchAnalytics = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       let url = `${API}/admin/analytics`;
       const params = new URLSearchParams();

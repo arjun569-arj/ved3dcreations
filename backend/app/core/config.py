@@ -1,18 +1,18 @@
 import os
+import secrets
 from pathlib import Path
 from dotenv import load_dotenv
 
 ROOT_DIR = Path(__file__).parent.parent.parent
 env_path = ROOT_DIR / '.env'
-loaded = load_dotenv(env_path, override=True)
-print(f"DEBUG: Loading .env from {env_path}, success: {loaded}")
-print(f"DEBUG: RAZORPAY_KEY_ID from env: {os.environ.get('RAZORPAY_KEY_ID')}")
+load_dotenv(env_path, override=True)
 
 class Settings:
     PROJECT_NAME: str = "Ved3D Creations"
     
     def __init__(self):
-        self.JWT_SECRET = os.environ.get('JWT_SECRET', 'your-secret-key-change-in-production')
+        # Never fall back to a predictable JWT secret.
+        self.JWT_SECRET = os.environ.get('JWT_SECRET') or secrets.token_urlsafe(64)
         self.JWT_ALGORITHM = "HS256"
         self.JWT_EXPIRATION_HOURS = 24
         
@@ -29,6 +29,15 @@ class Settings:
         self.MAILTRAP_API_KEY = os.environ.get('MAILTRAP_API_KEY')
         
         self.OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY')
+        self.AI_REQUEST_TIMEOUT_SECONDS = int(os.environ.get('AI_REQUEST_TIMEOUT_SECONDS', '20'))
+        self.AI_MAX_RETRIES = int(os.environ.get('AI_MAX_RETRIES', '2'))
+        self.AI_MODEL = os.environ.get('AI_MODEL', 'gpt-4o-mini')
+        self.AI_MAX_TURNS = int(os.environ.get('AI_MAX_TURNS', '6'))
+        self.CHAT_RATE_LIMIT_COUNT = int(os.environ.get('CHAT_RATE_LIMIT_COUNT', '12'))
+        self.CHAT_RATE_LIMIT_WINDOW_SECONDS = int(os.environ.get('CHAT_RATE_LIMIT_WINDOW_SECONDS', '60'))
+        self.RAG_TOP_K = int(os.environ.get('RAG_TOP_K', '8'))
+        self.RAG_PRODUCT_LIMIT = int(os.environ.get('RAG_PRODUCT_LIMIT', '500'))
+        self.RAG_CACHE_TTL_SECONDS = int(os.environ.get('RAG_CACHE_TTL_SECONDS', '300'))
         
         # CORS settings
         cors_origins = os.environ.get('CORS_ORIGINS', '')

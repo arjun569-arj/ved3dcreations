@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MessageCircle, User, Bot, Send, Search, Sparkles, Filter, ChevronRight, Clock } from 'lucide-react';
 import { Button } from '../components/ui/button';
@@ -18,33 +18,35 @@ export default function AdminChat() {
   const scrollRef = useRef(null);
 
   useEffect(() => {
-    fetchSessions();
-    const interval = setInterval(fetchSessions, 10000);
-    return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollIntoView({ behavior: 'smooth' });
     }
   }, [selectedSession?.messages]);
 
-  const fetchSessions = async () => {
+  const fetchSessions = useCallback(async () => {
     try {
       const { data } = await chatApi.getAllSessions();
       setSessions(data);
-      if (selectedSession) {
-        const updated = data.find(s => s.id === selectedSession.id);
-        if (updated && JSON.stringify(updated.messages) !== JSON.stringify(selectedSession.messages)) {
-          setSelectedSession(updated);
+      setSelectedSession(prev => {
+        if (!prev) return prev;
+        const updated = data.find(s => s.id === prev.id);
+        if (updated && JSON.stringify(updated.messages) !== JSON.stringify(prev.messages)) {
+          return updated;
         }
-      }
+        return prev;
+      });
     } catch (error) {
       console.error('Failed to fetch sessions:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchSessions();
+    const interval = setInterval(fetchSessions, 10000);
+    return () => clearInterval(interval);
+  }, [fetchSessions]);
 
   const handleReply = async (e) => {
     e.preventDefault();

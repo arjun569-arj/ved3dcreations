@@ -140,10 +140,13 @@ async def create_razor_order(amount_data: dict, current_user: dict = Depends(get
         raise HTTPException(status_code=400, detail="Razorpay is currently disabled")
     
     amount = amount_data.get("amount")
+    credits_used = float(amount_data.get("credits_used", 0) or 0)
     if "items" in amount_data and "shipping_address" in amount_data:
         items = [CartItem(**item) if isinstance(item, dict) else item for item in amount_data["items"]]
         calculated_amount = await calculate_order_total(items, amount_data["shipping_address"])
-        amount = calculated_amount
+        amount = max(calculated_amount - credits_used, 0)
+    elif amount is None:
+        raise HTTPException(status_code=400, detail="Amount is required")
 
     amount_paise = int(amount * 100)
     
@@ -156,13 +159,28 @@ async def create_razor_order(amount_data: dict, current_user: dict = Depends(get
         return razor_order
     except Exception as e:
         logger.error(f"Failed to create Razorpay order: {str(e)}")
-        if "rzp_test" in settings.RAZORPAY_KEY_ID:
-            return {"id": "order_test_" + str(uuid.uuid4())[:8], "amount": amount_paise, "currency": "INR"}
         raise HTTPException(status_code=500, detail="Failed to create payment order")
 
 @router.post("")
 async def create_order(order_data: OrderCreate, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
-    total_amount = await calculate_order_total(order_data.items, order_data.shipping_address)
+    calculated_total = await calculate_order_total(order_data.items, order_data.shipping_address)
+    
+    # Verify credits
+    credits_used = order_data.credits_used
+    if credits_used > 0:
+        available_credits = current_user.get("credits", 0)
+        if credits_used > available_credits:
+            raise HTTPException(status_code=400, detail="Insufficient credits")
+        if credits_used > calculated_total:
+            credits_used = calculated_total
+        
+        # Deduct credits from user immediately
+        await db.users.update_one(
+            {"id": current_user["id"]},
+            {"$inc": {"credits": -credits_used}}
+        )
+    
+    final_total = calculated_total - credits_used
     
     if order_data.payment_method == "cod":
         payment_status = "Cash on Delivery"
@@ -174,12 +192,13 @@ async def create_order(order_data: OrderCreate, background_tasks: BackgroundTask
     order = Order(
         user_id=current_user["id"],
         items=order_data.items,
-        total_amount=total_amount,
+        total_amount=final_total,
         shipping_address=order_data.shipping_address,
         payment_method=order_data.payment_method,
         razorpay_payment_id=order_data.razorpay_payment_id,
         razorpay_order_id=order_data.razorpay_order_id,
-        payment_status=payment_status
+        payment_status=payment_status,
+        credits_used=credits_used
     )
     
     doc = order.model_dump()
@@ -214,10 +233,7 @@ async def update_payment_status(order_id: str, payment_data: dict, background_ta
         razorpay_signature = payment_data.get("razorpay_signature")
         
         if not all([razorpay_payment_id, razorpay_order_id, razorpay_signature]):
-            if "rzp_test" in settings.RAZORPAY_KEY_ID and not razorpay_signature:
-                logger.warning(f"Razorpay signature missing for test order {order_id}, but allowing due to test mode")
-            else:
-                raise HTTPException(status_code=400, detail="Missing Razorpay payment details or signature")
+            raise HTTPException(status_code=400, detail="Missing Razorpay payment details or signature")
         
         if razorpay_signature:
             try:
@@ -236,6 +252,12 @@ async def update_payment_status(order_id: str, payment_data: dict, background_ta
             update_fields[key] = payment_data[key]
         
     await db.orders.update_one({"id": order_id}, {"$set": update_fields})
+    
+    # Process referral reward if payment is successful and order is already delivered
+    if payment_status in ["paid", "Cash on Delivery"]:
+        updated_order = await db.orders.find_one({"id": order_id}, {"_id": 0})
+        from ..core.utils import process_referral_reward
+        await process_referral_reward(updated_order)
     
     if payment_status == "paid" and order.get("payment_status") != "paid":
         order_html = f"""
@@ -278,6 +300,15 @@ async def update_payment_status(order_id: str, payment_data: dict, background_ta
         background_tasks.add_task(send_email, current_user["email"], f"Order Confirmation - Ved3dCreations #{order['id'][:8].upper()}", order_html)
     
     elif payment_status == "payment failed" and order.get("payment_status") == "pending":
+        # Refund credits if any were used
+        credits_used = order.get("credits_used", 0)
+        if credits_used > 0:
+            await db.users.update_one(
+                {"id": current_user["id"]},
+                {"$inc": {"credits": credits_used}}
+            )
+            logger.info(f"Refunded {credits_used} credits to user {current_user['id']} for failed order {order_id}")
+
         failure_html = f"""
         <html>
         <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">

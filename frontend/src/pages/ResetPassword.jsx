@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Lock, CheckCircle, AlertCircle } from 'lucide-react';
@@ -23,15 +23,7 @@ export default function ResetPassword() {
   const [tokenValid, setTokenValid] = useState(false);
   const [resetSuccess, setResetSuccess] = useState(false);
 
-  useEffect(() => {
-    if (!token) {
-      navigate('/login');
-      return;
-    }
-    verifyToken();
-  }, [token]);
-
-  const verifyToken = async () => {
+  const verifyToken = useCallback(async () => {
     try {
       await axios.post(`${API}/auth/verify-reset-token`, { token });
       setTokenValid(true);
@@ -41,7 +33,15 @@ export default function ResetPassword() {
     } finally {
       setVerifying(false);
     }
-  };
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) {
+      navigate('/login');
+      return;
+    }
+    verifyToken();
+  }, [token, navigate, verifyToken]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

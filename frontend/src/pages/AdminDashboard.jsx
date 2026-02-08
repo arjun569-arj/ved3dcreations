@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Users, ShoppingBag, Package, IndianRupee, ArrowRight, Image as ImageIcon, Settings, LayoutGrid, BarChart3, MessageCircle } from 'lucide-react';
+import { Users, ShoppingBag, Package, IndianRupee, ArrowRight, Image as ImageIcon, Settings, LayoutGrid, BarChart3, MessageCircle, CreditCard } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Skeleton } from '../components/ui/skeleton';
 import { adminApi } from '../lib/api';
@@ -11,7 +11,8 @@ export default function AdminDashboard() {
     total_users: 0,
     total_orders: 0,
     total_products: 0,
-    total_revenue: 0
+    total_revenue: 0,
+    pending_encashments: 0
   });
   const [loading, setLoading] = useState(true);
 
@@ -35,7 +36,7 @@ export default function AdminDashboard() {
     { title: 'Total Users', value: stats.total_users, icon: Users, color: 'text-primary', link: '/admin/users' },
     { title: 'Total Orders', value: stats.total_orders, icon: ShoppingBag, color: 'text-accent', link: '/admin/orders' },
     { title: 'Total Products', value: stats.total_products, icon: Package, color: 'text-secondary', link: '/admin/products' },
-    { title: 'Revenue', value: `₹${stats.total_revenue.toFixed(2)}`, icon: IndianRupee, color: 'text-green-500', link: '/admin/orders' }
+    { title: 'Pending Encashments', value: stats.pending_encashments, icon: CreditCard, color: 'text-pink-500', link: '/admin/encashment' }
   ];
 
   return (
@@ -178,6 +179,19 @@ export default function AdminDashboard() {
                 <Settings className="h-12 w-12 text-slate-400 mb-4" />
                 <h3 className="text-2xl font-semibold mb-2 group-hover:text-primary transition-colors duration-300">Store Settings</h3>
                 <p className="text-muted-foreground">Configure payment options and store settings</p>
+              </motion.div>
+            </Link>
+
+            <Link to="/admin/encashment" data-testid="manage-encashment-link">
+              <motion.div
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.3 }}
+                className="glass-morphic rounded-2xl p-8 hover:border-primary/30 transition-all duration-300 group h-full"
+              >
+                <CreditCard className="h-12 w-12 text-pink-500 mb-4" />
+                <h3 className="text-2xl font-semibold mb-2 group-hover:text-primary transition-colors duration-300">Encashment Requests</h3>
+                <p className="text-muted-foreground">Review and approve credit encashment requests</p>
               </motion.div>
             </Link>
           </div>

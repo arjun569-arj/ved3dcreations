@@ -22,6 +22,21 @@ async def register(user_data: UserRegister, background_tasks: BackgroundTasks):
         is_admin=False
     )
     
+    # Handle referral
+    if user_data.referral_code:
+        settings = await db.settings.find_one({}, {"referral_enabled": 1})
+        referral_enabled = True if not settings else settings.get("referral_enabled", True)
+        if referral_enabled:
+            referrer = await db.users.find_one({"referral_code": user_data.referral_code.upper()})
+            if referrer:
+                user.referred_by = referrer["id"]
+                
+                # Mark the referral as registered if it exists
+                await db.referrals.update_one(
+                    {"referrer_id": referrer["id"], "referred_email": email_lower, "status": "pending"},
+                    {"$set": {"status": "registered"}}
+                )
+
     doc = user.model_dump()
     doc["password"] = hash_password(user_data.password)
     doc["created_at"] = doc["created_at"].isoformat()
@@ -160,6 +175,10 @@ async def reset_password(reset_data: dict):
     
     if not token or not new_password:
         raise HTTPException(status_code=400, detail="Token and password are required")
+    if len(new_password) < 8 or len(new_password) > 128:
+        raise HTTPException(status_code=400, detail="Password must be 8-128 characters")
+    if not any(ch.isalpha() for ch in new_password) or not any(ch.isdigit() for ch in new_password):
+        raise HTTPException(status_code=400, detail="Password must contain letters and numbers")
     
     reset_token_doc = await db.password_reset_tokens.find_one({"token": token}, {"_id": 0})
     if not reset_token_doc or reset_token_doc.get("used"):
@@ -179,3 +198,14 @@ async def reset_password(reset_data: dict):
     await db.password_reset_tokens.update_one({"token": token}, {"$set": {"used": True}})
     
     return {"message": "Password reset successfully"}
+
+@router.get("/referrer/{code}")
+async def get_referrer_name(code: str):
+    settings = await db.settings.find_one({}, {"referral_enabled": 1})
+    if settings and not settings.get("referral_enabled", True):
+        raise HTTPException(status_code=400, detail="Referral program is disabled")
+
+    user = await db.users.find_one({"referral_code": code.upper()}, {"_id": 0, "name": 1})
+    if not user:
+        raise HTTPException(status_code=404, detail="Invalid referral code")
+    return {"name": user["name"]}

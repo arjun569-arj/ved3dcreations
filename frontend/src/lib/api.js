@@ -12,7 +12,7 @@ const api = axios.create({
 // Add a request interceptor to include the auth token
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -27,8 +27,8 @@ api.interceptors.response.use(
   (error) => {
     // Handle unauthorized errors (e.g., expired token)
     if (error.response?.status === 401) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
+      sessionStorage.removeItem('token');
+      sessionStorage.removeItem('user');
       // Dispatch a custom event to notify AppContext to clear user state
       window.dispatchEvent(new Event('unauthorized'));
     }
@@ -83,6 +83,8 @@ export const adminApi = {
   getUsers: () => api.get('/admin/users'),
   updateSettings: (data) => api.put('/admin/settings', data),
   getSettings: () => api.get('/admin/settings'),
+  getEncashmentRequests: (params) => api.get('/admin/encashment-requests', { params }),
+  updateEncashmentStatus: (id, data) => api.put(`/admin/encashment-requests/${id}`, data),
 };
 
 export const chatApi = {
@@ -92,6 +94,13 @@ export const chatApi = {
   sendMessage: (sessionId, data) => api.post(`/chat/sessions/${sessionId}/messages`, data),
   getAllSessions: () => api.get('/chat/admin/sessions'),
   adminReply: (sessionId, data) => api.post(`/chat/admin/sessions/${sessionId}/reply`, data),
+};
+
+export const referralApi = {
+  send: (email) => api.post('/referral/send', { email }),
+  getStatus: () => api.get('/referral/status'),
+  encash: () => api.post('/referral/encash'),
+  getCredits: () => api.get('/referral/credits'),
 };
 
 export default api;

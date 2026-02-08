@@ -13,7 +13,16 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if any(p in path for p in ["/api/auth/login", "/api/auth/register", "/api/auth/forgot-password", "/api/upload"]):
+        limited_paths = {
+            "/api/auth/login",
+            "/api/auth/register",
+            "/api/auth/forgot-password",
+            "/api/login",
+            "/api/register",
+            "/api/forgot-password",
+            "/api/upload",
+        }
+        if path in limited_paths:
             client_ip = request.client.host if request.client else "unknown"
             now = time.time()
             

@@ -42,7 +42,7 @@ export default function AdminCategories() {
     formDataUpload.append('file', file);
 
     setUploading(true);
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       const response = await axios.post(`${API}/upload`, formDataUpload, {
         headers: {
@@ -71,7 +71,7 @@ export default function AdminCategories() {
 
   const handleAddCategory = async (e) => {
     e.preventDefault();
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
 
     try {
       await axios.post(
@@ -91,7 +91,7 @@ export default function AdminCategories() {
 
   const handleUpdateCategory = async (e) => {
     e.preventDefault();
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
 
     try {
       await axios.patch(
@@ -112,7 +112,7 @@ export default function AdminCategories() {
   const handleDeleteCategory = async (categoryId) => {
     if (!window.confirm('Are you sure you want to delete this category? This will fail if there are products in it.')) return;
 
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       await axios.delete(`${API}/categories/${categoryId}`, {
         headers: { Authorization: `Bearer ${token}` }

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { User, Mail, Phone, MapPin, Camera, Save } from 'lucide-react';
+import { User, Mail, Phone, MapPin, Camera, Save, Gift, ExternalLink } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { AutocompleteInput } from '../components/ui/autocomplete-input';
@@ -77,7 +78,7 @@ export default function Profile() {
     formData.append('file', file);
 
     setUploading(true);
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       const response = await axios.post(`${API}/upload`, formData, {
         headers: {
@@ -95,7 +96,7 @@ export default function Profile() {
   };
 
   const fetchProfile = async () => {
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       const response = await axios.get(`${API}/profile`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -121,7 +122,9 @@ export default function Profile() {
         email: response.data.email || '',
         phone: response.data.phone || '',
         address: structuredAddress,
-        photo_url: response.data.photo_url || ''
+        photo_url: response.data.photo_url || '',
+        credits: response.data.credits || 0,
+        referral_code: response.data.referral_code || ''
       });
     } catch (error) {
       toast.error('Failed to fetch profile');
@@ -132,7 +135,7 @@ export default function Profile() {
 
   const handleSave = async () => {
     setSaving(true);
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('token');
     try {
       const response = await axios.put(
         `${API}/profile`,
@@ -141,9 +144,9 @@ export default function Profile() {
       );
       
       // Update local storage with new user data
-      const userData = JSON.parse(localStorage.getItem('user'));
+      const userData = JSON.parse(sessionStorage.getItem('user'));
       const updatedUser = { ...userData, ...response.data };
-      localStorage.setItem('user', JSON.stringify(updatedUser));
+      sessionStorage.setItem('user', JSON.stringify(updatedUser));
       
       toast.success('Profile updated successfully');
       setIsEditing(false);
@@ -178,7 +181,33 @@ export default function Profile() {
               <h1 className="text-4xl md:text-5xl font-semibold tracking-tight mb-2" data-testid="profile-title">My Profile</h1>
               <p className="text-muted-foreground">Manage your account information</p>
             </div>
-            {!isEditing ? (
+            <div className="flex items-center gap-4">
+              <motion.div
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+              >
+                <Link to="/referral">
+                  <Button
+                    variant="outline"
+                    className="rounded-full border-primary/50 text-primary hover:bg-primary/10 relative overflow-hidden group"
+                  >
+                    <Gift className="h-4 w-4 mr-2" />
+                    Refer Now
+                    <motion.div
+                      className="absolute inset-0 bg-primary/20"
+                      initial={{ x: '-100%' }}
+                      animate={{ x: '100%' }}
+                      transition={{ 
+                        repeat: Infinity, 
+                        duration: 1.5, 
+                        ease: "linear",
+                        repeatDelay: 2
+                      }}
+                    />
+                  </Button>
+                </Link>
+              </motion.div>
+              {!isEditing ? (
               <Button
                 onClick={() => setIsEditing(true)}
                 className="rounded-full bg-primary hover:bg-primary/90"
@@ -210,9 +239,55 @@ export default function Profile() {
                 </Button>
               </div>
             )}
+            </div>
           </div>
 
           <div className="glass-morphic rounded-2xl p-8 space-y-8">
+            {/* Credits Section */}
+            <div className="grid md:grid-cols-2 gap-6 pb-6 border-b border-white/10">
+              <div className="p-6 rounded-xl bg-primary/10 border border-primary/20">
+                <div className="flex items-center gap-3 mb-2">
+                  <div className="p-2 rounded-full bg-primary/20 text-primary">
+                    <Gift className="h-5 w-5" />
+                  </div>
+                  <h3 className="font-semibold text-lg">My Credits</h3>
+                </div>
+                <p className="text-3xl font-bold text-primary">₹{profile.credits?.toFixed(2) || '0.00'}</p>
+                <p className="text-xs text-muted-foreground mt-2">100% of credits can be used for purchases</p>
+                {profile.credits >= 1000 && (
+                  <Link to="/referral">
+                    <Button variant="link" className="p-0 h-auto text-primary mt-2 flex items-center gap-1 text-sm">
+                      Encash Now <ExternalLink className="h-3 w-3" />
+                    </Button>
+                  </Link>
+                )}
+              </div>
+              
+              <div className="p-6 rounded-xl bg-white/5 border border-white/10">
+                <div className="flex items-center gap-3 mb-2">
+                  <div className="p-2 rounded-full bg-white/10 text-muted-foreground">
+                    <User className="h-5 w-5" />
+                  </div>
+                  <h3 className="font-semibold text-lg">Referral Code</h3>
+                </div>
+                <div className="flex items-center justify-between">
+                  <p className="text-2xl font-mono font-bold tracking-wider">{profile.referral_code || '------'}</p>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="rounded-full"
+                    onClick={() => {
+                      navigator.clipboard.writeText(profile.referral_code);
+                      toast.success('Referral code copied!');
+                    }}
+                  >
+                    Copy
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground mt-2">Share this code with friends to earn 5% credits on every purchase they make</p>
+              </div>
+            </div>
+
             {/* Profile Photo */}
             <div className="flex items-center gap-6">
               <div className="relative">
