@@ -265,10 +265,7 @@ export default function Orders() {
 
   if (loading) {
     return (
-      <PageLoadingState
-        title="Loading your orders"
-        message="We are fetching your order history and shipment details. This may take a few seconds while the server wakes up."
-      />
+      <PageLoadingState title="Loading your orders" />
     );
   }
 

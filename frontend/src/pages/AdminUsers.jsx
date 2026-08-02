@@ -50,10 +50,7 @@ export default function AdminUsers() {
 
   if (loading) {
     return (
-      <PageLoadingState
-        title="Loading users"
-        message="We are fetching the user list from the admin backend. The free server may need a few seconds to wake up."
-      />
+      <PageLoadingState title="Loading users" />
     );
   }
 

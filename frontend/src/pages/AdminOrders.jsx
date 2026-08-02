@@ -163,10 +163,7 @@ export default function AdminOrders() {
 
   if (loading && orders.length === 0) {
     return (
-      <PageLoadingState
-        title="Loading admin orders"
-        message="We are fetching recent orders and shipment data. The free backend may take a few seconds to wake up."
-      />
+      <PageLoadingState title="Loading admin orders" />
     );
   }
 

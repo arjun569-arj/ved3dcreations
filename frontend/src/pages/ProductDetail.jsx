@@ -147,10 +147,7 @@ export default function ProductDetail() {
 
   if (loading) {
     return (
-      <PageLoadingState
-        title="Loading product details"
-        message="We are waking up the product page and images. This can take a few seconds on the free server."
-      />
+      <PageLoadingState title="Loading product details" />
     );
   }
 

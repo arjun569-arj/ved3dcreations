@@ -87,11 +87,7 @@ export default function AdminEncashment() {
         </div>
 
         {loading ? (
-          <PageLoadingState
-            title="Loading encashment requests"
-            message="We are pulling the latest referral encashment requests. The admin backend may need a few seconds to wake up."
-            className="min-h-[20rem] pt-0"
-          />
+          <PageLoadingState title="Loading encashment requests" className="min-h-[20rem] pt-0" />
         ) : requests.length === 0 ? (
           <div className="text-center py-20 bg-zinc-900/50 rounded-2xl border border-zinc-800">
             <CreditCard className="w-12 h-12 text-zinc-600 mx-auto mb-4" />

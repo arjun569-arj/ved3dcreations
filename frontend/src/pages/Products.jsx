@@ -253,7 +253,7 @@ export default function Products() {
             <div className="flex items-center justify-center gap-3 rounded-2xl border border-primary/20 bg-primary/5 px-5 py-4 text-center">
               <div className="h-3 w-3 animate-pulse rounded-full bg-primary" />
               <p className="text-sm md:text-base text-muted-foreground">
-                Loading products. The free Render server may take a few seconds to wake up.
+                Please wait while the page loads up.
               </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">

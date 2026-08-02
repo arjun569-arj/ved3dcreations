@@ -131,11 +131,7 @@ export default function AdminChat() {
                 <div className="p-3 space-y-4">
                   <AnimatePresence mode="popLayout">
                     {loading && sessions.length === 0 ? (
-                      <PageLoadingState
-                        title="Loading conversations"
-                        message="We are syncing the customer chat inbox. This can take a few seconds while the server wakes up."
-                        className="min-h-[28rem] pt-0"
-                      />
+                      <PageLoadingState title="Loading conversations" className="min-h-[28rem] pt-0" />
                     ) : filteredSessions.length === 0 ? (
                       <div className="text-center py-20 text-muted-foreground">
                         <MessageCircle className="h-12 w-12 mx-auto mb-4 opacity-10" />

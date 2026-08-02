@@ -160,10 +160,7 @@ export default function Profile() {
 
   if (loading) {
     return (
-      <PageLoadingState
-        title="Loading your profile"
-        message="We are fetching your account details and saved address information. The server may take a few seconds to wake up."
-      />
+      <PageLoadingState title="Loading your profile" />
     );
   }
 

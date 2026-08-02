@@ -147,10 +147,7 @@ export default function Cart() {
 
   if (loading) {
     return (
-      <PageLoadingState
-        title="Loading your cart"
-        message="We are fetching your cart items and product details. The free Render backend may need a moment to wake up."
-      />
+      <PageLoadingState title="Loading your cart" />
     );
   }
 

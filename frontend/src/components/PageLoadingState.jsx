@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 
 export default function PageLoadingState({
   title = 'Loading content',
-  message = 'The free Render server may take a few seconds to wake up.',
+  message = 'Please wait while the page loads up.',
   className = '',
 }) {
   return (

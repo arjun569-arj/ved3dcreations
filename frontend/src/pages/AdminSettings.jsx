@@ -96,10 +96,7 @@ export default function AdminSettings() {
 
   if (loading) {
     return (
-      <PageLoadingState
-        title="Loading admin settings"
-        message="We are fetching your store settings and payment configuration. This can take a few seconds while the server wakes up."
-      />
+      <PageLoadingState title="Loading admin settings" />
     );
   }
 

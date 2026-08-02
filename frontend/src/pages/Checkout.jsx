@@ -301,10 +301,7 @@ export default function Checkout() {
 
   if (loading) {
     return (
-      <PageLoadingState
-        title="Loading checkout"
-        message="We are fetching your cart, profile, and payment settings. The free Render backend may take a few seconds to wake up."
-      />
+      <PageLoadingState title="Loading checkout" />
     );
   }
 

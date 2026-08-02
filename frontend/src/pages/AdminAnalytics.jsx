@@ -90,10 +90,7 @@ export default function AdminAnalytics() {
 
   if (loading && !data) {
     return (
-      <PageLoadingState
-        title="Loading analytics"
-        message="We are building the latest sales and order analytics. The server may need a few seconds to wake up."
-      />
+      <PageLoadingState title="Loading analytics" />
     );
   }
 
