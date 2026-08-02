@@ -8,6 +8,7 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { toast } from 'sonner';
 import { adminApi } from '../lib/api';
+import PageLoadingState from '../components/PageLoadingState';
 
 export default function AdminEncashment() {
   const [requests, setRequests] = useState([]);
@@ -86,9 +87,11 @@ export default function AdminEncashment() {
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center h-64">
-            <div className="w-8 h-8 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
-          </div>
+          <PageLoadingState
+            title="Loading encashment requests"
+            message="We are pulling the latest referral encashment requests. The admin backend may need a few seconds to wake up."
+            className="min-h-[20rem] pt-0"
+          />
         ) : requests.length === 0 ? (
           <div className="text-center py-20 bg-zinc-900/50 rounded-2xl border border-zinc-800">
             <CreditCard className="w-12 h-12 text-zinc-600 mx-auto mb-4" />

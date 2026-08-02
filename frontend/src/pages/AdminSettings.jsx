@@ -7,6 +7,7 @@ import { Input } from '../components/ui/input';
 import { Switch } from '../components/ui/switch';
 import { toast } from 'sonner';
 import axios from 'axios';
+import PageLoadingState from '../components/PageLoadingState';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -95,9 +96,10 @@ export default function AdminSettings() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary border-t-transparent" />
-      </div>
+      <PageLoadingState
+        title="Loading admin settings"
+        message="We are fetching your store settings and payment configuration. This can take a few seconds while the server wakes up."
+      />
     );
   }
 

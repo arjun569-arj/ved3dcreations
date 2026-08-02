@@ -10,6 +10,7 @@ import { Textarea } from '../components/ui/textarea';
 import { toast } from 'sonner';
 import axios from 'axios';
 import { INDIAN_STATES, MAJOR_INDIAN_CITIES } from '../lib/constants';
+import PageLoadingState from '../components/PageLoadingState';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -159,12 +160,10 @@ export default function Profile() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center pt-20" data-testid="loading">
-        <div className="text-center">
-          <User className="h-16 w-16 mx-auto mb-4 text-primary animate-pulse" />
-          <p className="text-muted-foreground">Loading profile...</p>
-        </div>
-      </div>
+      <PageLoadingState
+        title="Loading your profile"
+        message="We are fetching your account details and saved address information. The server may take a few seconds to wake up."
+      />
     );
   }
 

@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import axios from 'axios';
 import { INDIAN_STATES, MAJOR_INDIAN_CITIES } from '../lib/constants';
 import { useApp } from '../context/AppContext';
+import PageLoadingState from '../components/PageLoadingState';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -21,6 +22,7 @@ export default function Checkout() {
   const [products, setProducts] = useState({});
   const [paymentMethod, setPaymentMethod] = useState('razorpay');
   const [settings, setSettings] = useState({ razorpay_enabled: true });
+  const [loading, setLoading] = useState(true);
   const [shippingAddress, setShippingAddress] = useState({
     fullName: '',
     address: '',
@@ -136,6 +138,8 @@ export default function Checkout() {
       setProducts(productDetails);
     } catch (error) {
       console.error('Failed to fetch cart:', error);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -294,6 +298,15 @@ export default function Checkout() {
   const totalBeforeCredits = subtotal + shipping;
   const creditsToApply = useCredits ? Math.min(userCredits, totalBeforeCredits) : 0;
   const total = totalBeforeCredits - creditsToApply;
+
+  if (loading) {
+    return (
+      <PageLoadingState
+        title="Loading checkout"
+        message="We are fetching your cart, profile, and payment settings. The free Render backend may take a few seconds to wake up."
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen pt-32 px-6 md:px-12 pb-20" data-testid="checkout-page">

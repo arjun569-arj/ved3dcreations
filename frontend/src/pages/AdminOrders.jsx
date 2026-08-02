@@ -8,6 +8,7 @@ import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
 import { toast } from 'sonner';
 import axios from 'axios';
+import PageLoadingState from '../components/PageLoadingState';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -162,12 +163,10 @@ export default function AdminOrders() {
 
   if (loading && orders.length === 0) {
     return (
-      <div className="min-h-screen flex items-center justify-center pt-20" data-testid="loading">
-        <div className="text-center">
-          <ShoppingBag className="h-16 w-16 mx-auto mb-4 text-primary animate-pulse" />
-          <p className="text-muted-foreground">Loading orders...</p>
-        </div>
-      </div>
+      <PageLoadingState
+        title="Loading admin orders"
+        message="We are fetching recent orders and shipment data. The free backend may take a few seconds to wake up."
+      />
     );
   }
 

@@ -7,6 +7,7 @@ import { Input } from '../components/ui/input';
 import { ScrollArea } from '../components/ui/scroll-area';
 import { chatApi } from '../lib/api';
 import { format, formatDistanceToNow } from 'date-fns';
+import PageLoadingState from '../components/PageLoadingState';
 
 export default function AdminChat() {
   const [sessions, setSessions] = useState([]);
@@ -130,10 +131,11 @@ export default function AdminChat() {
                 <div className="p-3 space-y-4">
                   <AnimatePresence mode="popLayout">
                     {loading && sessions.length === 0 ? (
-                      <div className="text-center py-20 text-muted-foreground">
-                        <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full mx-auto mb-4" />
-                        <p className="text-sm font-medium">Loading conversations...</p>
-                      </div>
+                      <PageLoadingState
+                        title="Loading conversations"
+                        message="We are syncing the customer chat inbox. This can take a few seconds while the server wakes up."
+                        className="min-h-[28rem] pt-0"
+                      />
                     ) : filteredSessions.length === 0 ? (
                       <div className="text-center py-20 text-muted-foreground">
                         <MessageCircle className="h-12 w-12 mx-auto mb-4 opacity-10" />

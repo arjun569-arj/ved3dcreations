@@ -50,6 +50,8 @@ export default function Products() {
   const [searchQuery, setSearchQuery] = useState('');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [imageModal, setImageModal] = useState({
     isOpen: false,
     imageUrl: "",
@@ -68,6 +70,8 @@ export default function Products() {
   }, []);
 
   const fetchProducts = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
     try {
       const params = new URLSearchParams();
       if (selectedCategory !== 'all') {
@@ -92,6 +96,9 @@ export default function Products() {
       setProducts(response.data);
     } catch (error) {
       console.error('Failed to fetch products:', error);
+      setLoadError('We are waking up the catalog. Please wait a moment and try again.');
+    } finally {
+      setLoading(false);
     }
   }, [selectedCategory, searchQuery, minPrice, maxPrice]);
 
@@ -129,7 +136,7 @@ export default function Products() {
           <p className="text-base md:text-lg text-muted-foreground">Browse our curated selection of 3D printed masterpieces</p>
         </motion.div>
 
-        {products.length > 0 && selectedCategory === 'all' && !searchQuery && (
+        {!loading && products.length > 0 && selectedCategory === 'all' && !searchQuery && (
           <div className="mb-16" data-testid="latest-products-section">
             <div className="flex items-center gap-2 mb-6">
               <div className="h-px flex-1 bg-white/10" />
@@ -241,7 +248,35 @@ export default function Products() {
           </div>
         </div>
 
-        {products.length > 0 ? (
+        {loading ? (
+          <div className="space-y-8" data-testid="products-loading">
+            <div className="flex items-center justify-center gap-3 rounded-2xl border border-primary/20 bg-primary/5 px-5 py-4 text-center">
+              <div className="h-3 w-3 animate-pulse rounded-full bg-primary" />
+              <p className="text-sm md:text-base text-muted-foreground">
+                Loading products. The free Render server may take a few seconds to wake up.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {Array.from({ length: 6 }).map((_, index) => (
+                <div
+                  key={`skeleton-${index}`}
+                  className="overflow-hidden rounded-2xl border border-white/10 bg-white/5"
+                >
+                  <div className="aspect-square animate-pulse bg-white/10" />
+                  <div className="space-y-3 p-6">
+                    <div className="h-6 w-3/4 animate-pulse rounded bg-white/10" />
+                    <div className="h-4 w-full animate-pulse rounded bg-white/10" />
+                    <div className="h-4 w-5/6 animate-pulse rounded bg-white/10" />
+                    <div className="flex items-center justify-between pt-2">
+                      <div className="h-7 w-24 animate-pulse rounded bg-white/10" />
+                      <div className="h-10 w-28 animate-pulse rounded-full bg-white/10" />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : products.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {products.map((product, index) => (
               <motion.div
@@ -304,7 +339,9 @@ export default function Products() {
         ) : (
           <div className="text-center py-20" data-testid="no-products">
             <Package className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
-            <p className="text-xl text-muted-foreground">No products available</p>
+            <p className="text-xl text-muted-foreground">
+              {loadError || 'No products available'}
+            </p>
           </div>
         )}
       </div>

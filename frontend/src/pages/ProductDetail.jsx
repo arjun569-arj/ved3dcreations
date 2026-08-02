@@ -15,6 +15,7 @@ import axios from 'axios';
 import { useApp } from '../context/AppContext';
 
 import RecommendationList from '../components/RecommendationList';
+import PageLoadingState from '../components/PageLoadingState';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -146,12 +147,10 @@ export default function ProductDetail() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center pt-20" data-testid="loading">
-        <div className="text-center">
-          <Package className="h-16 w-16 mx-auto mb-4 text-primary animate-pulse" />
-          <p className="text-muted-foreground">Loading...</p>
-        </div>
-      </div>
+      <PageLoadingState
+        title="Loading product details"
+        message="We are waking up the product page and images. This can take a few seconds on the free server."
+      />
     );
   }
 

@@ -8,6 +8,7 @@ import { ShoppingBag, TrendingUp, CheckCircle, ArrowLeft, Calendar, Filter, X } 
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { Button } from '../components/ui/button';
+import PageLoadingState from '../components/PageLoadingState';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -89,9 +90,10 @@ export default function AdminAnalytics() {
 
   if (loading && !data) {
     return (
-      <div className="min-h-screen pt-32 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
-      </div>
+      <PageLoadingState
+        title="Loading analytics"
+        message="We are building the latest sales and order analytics. The server may need a few seconds to wake up."
+      />
     );
   }
 

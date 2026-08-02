@@ -4,6 +4,7 @@ import { Users, Mail, Calendar, Shield, Trash2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { toast } from 'sonner';
 import axios from 'axios';
+import PageLoadingState from '../components/PageLoadingState';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -49,12 +50,10 @@ export default function AdminUsers() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center pt-20" data-testid="loading">
-        <div className="text-center">
-          <Users className="h-16 w-16 mx-auto mb-4 text-primary animate-pulse" />
-          <p className="text-muted-foreground">Loading users...</p>
-        </div>
-      </div>
+      <PageLoadingState
+        title="Loading users"
+        message="We are fetching the user list from the admin backend. The free server may need a few seconds to wake up."
+      />
     );
   }
 

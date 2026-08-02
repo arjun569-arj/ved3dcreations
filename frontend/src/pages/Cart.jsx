@@ -11,6 +11,7 @@ import {
 import { toast } from 'sonner';
 import axios from 'axios';
 import { useApp } from '../context/AppContext';
+import PageLoadingState from '../components/PageLoadingState';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -146,12 +147,10 @@ export default function Cart() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center pt-20" data-testid="loading">
-        <div className="text-center">
-          <ShoppingBag className="h-16 w-16 mx-auto mb-4 text-primary animate-pulse" />
-          <p className="text-muted-foreground">Loading cart...</p>
-        </div>
-      </div>
+      <PageLoadingState
+        title="Loading your cart"
+        message="We are fetching your cart items and product details. The free Render backend may need a moment to wake up."
+      />
     );
   }
 
