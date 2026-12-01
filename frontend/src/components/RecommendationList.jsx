@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Package, Star } from 'lucide-react';
 import { productApi } from '../lib/api';
 import { Button } from './ui/button';
+import TiltCard from './TiltCard';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 
@@ -68,7 +69,8 @@ export default function RecommendationList({ productId, type = 'product', title 
                 }}
                 className="cursor-pointer group"
               >
-                <div className="glass-morphic rounded-2xl overflow-hidden hover:border-primary/30 transition-all duration-500 h-full flex flex-col">
+                <TiltCard maxTilt={8} className="h-full" innerClassName="rounded-2xl">
+                <div className="glass-morphic rounded-2xl overflow-hidden hover:border-primary/30 hover:shadow-[0_20px_60px_-15px_rgba(139,92,246,0.45)] transition-[border-color,box-shadow] duration-500 h-full flex flex-col">
                   <div className="aspect-square overflow-hidden bg-muted/20 relative">
                     {product.images && product.images.length > 0 ? (
                       <img
@@ -108,6 +110,7 @@ export default function RecommendationList({ productId, type = 'product', title 
                     </div>
                   </div>
                 </div>
+                </TiltCard>
               </motion.div>
             ))}
       </div>

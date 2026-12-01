@@ -1,13 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowRight, Box, Sparkles } from 'lucide-react';
+import { ArrowRight, Box, Sparkles, PenTool, Layers, Gem } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Skeleton } from '../components/ui/skeleton';
 import { productApi } from '../lib/api';
 import SEO from '../components/SEO';
 import RecommendationList from '../components/RecommendationList';
 import { useApp } from '../context/AppContext';
+import TiltCard from '../components/TiltCard';
+import Scene3D from '../components/Scene3D';
+
+const HeroShapes3D = React.lazy(() => import('../components/three/HeroShapes3D'));
+const PrintingVase3D = React.lazy(() => import('../components/three/PrintingVase3D'));
+
+const PRINT_STEPS = [
+  { icon: PenTool, title: 'Designed', text: 'Every piece starts as a precise 3D model, tuned for strength and detail.' },
+  { icon: Layers, title: 'Printed layer by layer', text: 'Hundreds of fine layers of filament are fused to build your object from the ground up.' },
+  { icon: Gem, title: 'Hand-finished', text: 'Each print is inspected, cleaned up and finished by hand before it ships.' },
+];
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 
@@ -65,6 +76,7 @@ export default function Home() {
       <SEO title="Home" description="Explore our curated collection of 3D printed masterpieces, from functional accessories to decorative marvels." />
       <section className="relative min-h-[90vh] flex items-center overflow-hidden" data-testid="hero-section">
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 10% 20%, rgba(236, 72, 153, 0.17), transparent 38%), radial-gradient(circle at 85% 30%, rgba(6, 182, 212, 0.16), transparent 42%), radial-gradient(circle at 50% 80%, rgba(139, 92, 246, 0.12), transparent 55%)' }} />
+        <Scene3D component={HeroShapes3D} className="!absolute inset-0 pointer-events-none opacity-40 md:opacity-90" />
         
         <div className="max-w-7xl mx-auto px-6 md:px-12 w-full relative z-10">
           <div className="grid lg:grid-cols-2 gap-12 items-center">
@@ -130,7 +142,8 @@ export default function Home() {
               transition={{ duration: 0.7, delay: 0.2 }}
               className="relative"
             >
-              <div className="relative z-10 aspect-square hero-shine">
+              <TiltCard maxTilt={8} innerClassName="rounded-3xl" className="relative z-10">
+              <div className="relative aspect-square hero-shine rounded-3xl">
                 <AnimatePresence mode="wait">
                   {heroImages.length > 0 && (
                     <motion.img
@@ -162,8 +175,66 @@ export default function Home() {
                   ))}
                 </div>
               </div>
+              </TiltCard>
               <div className="absolute -z-10 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[120%] h-[120%] bg-primary/20 blur-[100px] rounded-full" />
             </motion.div>
+          </div>
+        </div>
+      </section>
+
+      <section className="py-24 px-6 md:px-12" data-testid="printing-showcase">
+        <div className="max-w-7xl mx-auto grid lg:grid-cols-2 gap-12 items-center">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.92 }}
+            whileInView={{ opacity: 1, scale: 1 }}
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ duration: 0.7 }}
+            className="relative order-2 lg:order-1"
+          >
+            <div className="absolute inset-8 bg-primary/25 blur-[90px] rounded-full" />
+            <Scene3D
+              component={PrintingVase3D}
+              className="aspect-square w-full max-w-[560px] mx-auto"
+              fallback={<div className="absolute inset-0 rounded-full bg-gradient-to-br from-primary/20 via-secondary/10 to-accent/20 blur-2xl" />}
+            />
+          </motion.div>
+
+          <div className="space-y-8 order-1 lg:order-2">
+            <motion.div
+              initial={{ opacity: 0, y: 30 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.6 }}
+            >
+              <p className="text-sm font-mono uppercase tracking-widest text-primary mb-3">From filament to form</p>
+              <h2 className="text-4xl md:text-5xl font-semibold tracking-tight">
+                Built <span className="animate-gradient-text">layer by layer</span>
+              </h2>
+            </motion.div>
+            <div className="space-y-4">
+              {PRINT_STEPS.map(({ icon: Icon, title, text }, i) => (
+                <motion.div
+                  key={title}
+                  initial={{ opacity: 0, x: 40, rotateY: -25 }}
+                  whileInView={{ opacity: 1, x: 0, rotateY: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.6, delay: 0.15 * i }}
+                  style={{ transformPerspective: 900 }}
+                >
+                  <TiltCard maxTilt={6} innerClassName="rounded-2xl">
+                    <div className="glass-panel rounded-2xl p-5 flex gap-4 items-start">
+                      <div className="shrink-0 h-11 w-11 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <h3 className="text-lg font-semibold mb-1">{title}</h3>
+                        <p className="text-sm text-muted-foreground">{text}</p>
+                      </div>
+                    </div>
+                  </TiltCard>
+                </motion.div>
+              ))}
+            </div>
           </div>
         </div>
       </section>
@@ -205,7 +276,8 @@ export default function Home() {
                   data-testid={`category-card-${category.slug}`}
                 >
                   <Link to={`/products?category=${category.slug || category.id}`}>
-                    <div className="group relative overflow-hidden rounded-3xl glass-panel hover:border-primary/30 transition-all duration-500 hover:-translate-y-1">
+                    <TiltCard innerClassName="rounded-3xl">
+                    <div className="group relative overflow-hidden rounded-3xl glass-panel hover:border-primary/30 hover:shadow-[0_20px_60px_-15px_rgba(139,92,246,0.45)] transition-[border-color,box-shadow] duration-500">
                       <div className="aspect-square overflow-hidden">
                         <img
                           src={getImageUrl(category.image || categoryImages[category.slug] || 'https://images.unsplash.com/photo-1620062110593-4b3c37545aff')}
@@ -219,9 +291,10 @@ export default function Home() {
                           <h3 className="text-2xl md:text-3xl font-medium text-white mb-2">{category.name}</h3>
                           <p className="text-sm text-white/70">{category.description || 'Explore Collections'}</p>
                         </div>
-                        <ArrowRight className="absolute top-6 right-6 h-6 w-6 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                        <ArrowRight className="absolute top-6 right-6 h-6 w-6 text-white opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all duration-300" />
                       </div>
                     </div>
+                    </TiltCard>
                   </Link>
                 </motion.div>
               ))

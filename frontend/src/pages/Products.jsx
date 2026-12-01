@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Filter, Package, Search, Star } from 'lucide-react';
 import { Button } from '../components/ui/button';
+import TiltCard from '../components/TiltCard';
 import {
   Dialog,
   DialogContent,
@@ -288,7 +289,8 @@ export default function Products() {
                 className="cursor-pointer"
                 data-testid={`product-card-${product.id}`}
               >
-                <div className="group glass-morphic rounded-2xl overflow-hidden hover:border-primary/30 transition-all duration-500">
+                <TiltCard maxTilt={7} innerClassName="rounded-2xl">
+                <div className="group glass-morphic rounded-2xl overflow-hidden hover:border-primary/30 hover:shadow-[0_20px_60px_-15px_rgba(139,92,246,0.45)] transition-[border-color,box-shadow] duration-500">
                   <div className="aspect-square overflow-hidden bg-muted/20">
                     {product.images && product.images.length > 0 ? (
                       <img
@@ -333,6 +335,7 @@ export default function Products() {
                     </div>
                   </div>
                 </div>
+                </TiltCard>
               </motion.div>
             ))}
           </div>
