@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
+import TiltCard from '../components/TiltCard';
 import { ShoppingCart, Play, Package, Check, Star, User, Plus, Minus, FileText } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Textarea } from '../components/ui/textarea';
@@ -62,6 +63,7 @@ export default function ProductDetail() {
   const [addingToCart, setAddingToCart] = useState(false);
   const [showCheckout, setShowCheckout] = useState(false);
   const [quantity, setQuantity] = useState(1);
+  const [zoomOrigin, setZoomOrigin] = useState('50% 50%');
   const [imageModal, setImageModal] = useState({
     isOpen: false,
     imageUrl: "",
@@ -161,20 +163,38 @@ export default function ProductDetail() {
           className="grid lg:grid-cols-2 gap-12"
         >
           <div className="space-y-4">
+            <TiltCard maxTilt={5} glare={false} innerClassName="rounded-2xl">
             <div className="relative glass-morphic rounded-2xl overflow-hidden aspect-square group" data-testid="main-product-image">
               {product.images && product.images.length > 0 ? (
                 <>
-                  <img
+                  <div
+                    className="w-full h-full transition-transform duration-300 ease-out [@media(hover:hover)]:group-hover:scale-[1.8]"
+                    style={{ transformOrigin: zoomOrigin }}
+                    onPointerMove={(e) => {
+                      if (e.pointerType !== 'mouse') return;
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setZoomOrigin(`${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`);
+                    }}
+                  >
+                  <AnimatePresence mode="wait" initial={false}>
+                  <motion.img
+                    key={selectedImage}
+                    initial={{ opacity: 0, scale: 1.04 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.3 }}
                     src={getImageUrl(product.images[selectedImage])}
                     alt={product.name}
-                    className="w-full h-full object-cover transition-all duration-300 cursor-zoom-in hover:scale-105"
+                    className="w-full h-full object-cover cursor-zoom-in"
                     onClick={() => setImageModal({
                       isOpen: true,
                       imageUrl: getImageUrl(product.images[selectedImage]),
                       productName: product.name,
                     })}
                   />
-                  
+                  </AnimatePresence>
+                  </div>
+
                   {product.images.length > 1 && (
                     <>
                       <button
@@ -220,6 +240,7 @@ export default function ProductDetail() {
                 </div>
               )}
             </div>
+            </TiltCard>
 
             {product.images && product.images.length > 1 && (
               <div className="relative">

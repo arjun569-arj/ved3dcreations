@@ -8,9 +8,9 @@ const SHAPES = [
   { geo: 'torusKnot', color: '#8B5CF6', pos: [3.4, 2.9, -3], scale: 0.6, speed: 0.9 },
   { geo: 'icosahedron', color: '#EC4899', pos: [7, 2.2, -3], scale: 0.85, speed: 1.1 },
   { geo: 'torus', color: '#06B6D4', pos: [6, -2.6, -1.5], scale: 0.75, speed: 0.8 },
-  { geo: 'octahedron', color: '#F59E0B', pos: [-8, -4, -3], scale: 0.6, speed: 1.3 },
+  { geo: 'octahedron', color: '#F59E0B', pos: [-0.5, -4.6, -3], scale: 0.6, speed: 1.3 },
   { geo: 'dodecahedron', color: '#10B981', pos: [1.6, -3.8, -4], scale: 0.5, speed: 1.0 },
-  { geo: 'icosahedron', color: '#3B82F6', pos: [-10, 5, -6], scale: 0.5, speed: 1.4, wire: true },
+  { geo: 'icosahedron', color: '#3B82F6', pos: [0.5, 5.2, -6], scale: 0.5, speed: 1.4, wire: true },
   { geo: 'torusKnot', color: '#EC4899', pos: [9, 0, -6], scale: 0.5, speed: 0.7, wire: true },
 ];
 

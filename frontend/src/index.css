@@ -68,17 +68,45 @@
     .noise-texture {
         background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.05'/%3E%3C/svg%3E");
     }
+    /* Light theme defaults; .dark overrides below */
     .glass-morphic {
-        @apply bg-black/40 backdrop-blur-xl border border-white/10 shadow-2xl;
+        @apply bg-white/75 backdrop-blur-xl border border-black/[0.06] shadow-xl shadow-primary/5;
+    }
+    .dark .glass-morphic {
+        @apply bg-black/40 border-white/10 shadow-2xl shadow-black/50;
     }
     .glass-panel {
-        @apply backdrop-blur-2xl border border-white/10 shadow-2xl;
+        @apply backdrop-blur-2xl border border-black/[0.06] shadow-xl shadow-primary/5;
+        background: linear-gradient(135deg, rgba(255,255,255,0.9), rgba(255,255,255,0.6));
+    }
+    .dark .glass-panel {
+        @apply border-white/10 shadow-2xl shadow-black/50;
         background: linear-gradient(135deg, rgba(255,255,255,0.08), rgba(255,255,255,0.03));
     }
     .surface-elevated {
+        background: radial-gradient(circle at top right, rgba(236, 72, 153, 0.12), transparent 45%),
+                    radial-gradient(circle at bottom left, rgba(6, 182, 212, 0.12), transparent 40%),
+                    rgba(255, 255, 255, 0.85);
+    }
+    .dark .surface-elevated {
         background: radial-gradient(circle at top right, rgba(236, 72, 153, 0.15), transparent 45%),
                     radial-gradient(circle at bottom left, rgba(6, 182, 212, 0.14), transparent 40%),
                     rgba(15, 15, 20, 0.72);
+    }
+    /* Many pages hard-code white-alpha borders/fills tuned for dark mode;
+       map them to theme tokens in light mode so they stay visible. */
+    html:not(.dark) .border-white\/5,
+    html:not(.dark) .border-white\/10,
+    html:not(.dark) .border-white\/20 {
+        border-color: hsl(var(--border));
+    }
+    html:not(.dark) .bg-white\/5 {
+        background-color: hsl(var(--muted) / 0.6);
+    }
+    html:not(.dark) .bg-white\/10,
+    html:not(.dark) .hover\:bg-white\/10:hover,
+    html:not(.dark) .hover\:bg-white\/5:hover {
+        background-color: hsl(var(--muted));
     }
     .neon-border {
         @apply border border-primary/50;
@@ -133,5 +161,52 @@
     @keyframes hero-shine {
         0%, 70% { transform: translateX(-100%); }
         100% { transform: translateX(120%); }
+    }
+
+    /* Infinite marquee */
+    .marquee-track {
+        animation: marquee linear infinite;
+        will-change: transform;
+    }
+    @keyframes marquee {
+        from { transform: translateX(0); }
+        to { transform: translateX(-50%); }
+    }
+
+    /* Cursor-following glow + border highlight (coords set by useSpotlight) */
+    .spotlight {
+        position: relative;
+    }
+    .spotlight::before,
+    .spotlight::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.35s ease;
+    }
+    .spotlight::before {
+        background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), hsl(var(--primary) / 0.14), transparent 45%);
+    }
+    .spotlight::after {
+        padding: 1px;
+        background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), hsl(var(--primary) / 0.9), hsl(var(--accent) / 0.5) 40%, transparent 70%);
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask-composite: exclude;
+    }
+    .spotlight:hover::before,
+    .spotlight:hover::after {
+        opacity: 1;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .marquee-track,
+        .animate-gradient-text,
+        .hero-shine::after {
+            animation: none !important;
+        }
     }
 }

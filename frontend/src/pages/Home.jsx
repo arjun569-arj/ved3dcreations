@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useScroll, useTransform } from 'framer-motion';
 import { ArrowRight, Box, Sparkles, PenTool, Layers, Gem } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Skeleton } from '../components/ui/skeleton';
@@ -10,9 +10,15 @@ import RecommendationList from '../components/RecommendationList';
 import { useApp } from '../context/AppContext';
 import TiltCard from '../components/TiltCard';
 import Scene3D from '../components/Scene3D';
+import Magnetic from '../components/effects/Magnetic';
+import Marquee from '../components/effects/Marquee';
+import RevealText from '../components/effects/RevealText';
+import CountUp from '../components/effects/CountUp';
 
 const HeroShapes3D = React.lazy(() => import('../components/three/HeroShapes3D'));
 const PrintingVase3D = React.lazy(() => import('../components/three/PrintingVase3D'));
+
+const MARQUEE_ITEMS = ['Custom designs', 'PLA & PETG', 'Hand-finished', 'Made in India', 'Gift-ready', 'Layer by layer'];
 
 const PRINT_STEPS = [
   { icon: PenTool, title: 'Designed', text: 'Every piece starts as a precise 3D model, tuned for strength and detail.' },
@@ -35,6 +41,11 @@ export default function Home() {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const heroRef = useRef(null);
+  const { scrollYProgress: heroProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] });
+  const heroTextY = useTransform(heroProgress, [0, 1], [0, 140]);
+  const heroImageY = useTransform(heroProgress, [0, 1], [0, -70]);
+  const heroFade = useTransform(heroProgress, [0, 0.75], [1, 0]);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -72,14 +83,15 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen pt-28 md:pt-32" data-testid="home-page">
+    <div className="min-h-screen" data-testid="home-page">
       <SEO title="Home" description="Explore our curated collection of 3D printed masterpieces, from functional accessories to decorative marvels." />
-      <section className="relative min-h-[90vh] flex items-center overflow-hidden" data-testid="hero-section">
+      <section ref={heroRef} className="relative min-h-screen pt-28 md:pt-32 pb-16 flex items-center overflow-hidden" data-testid="hero-section">
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 10% 20%, rgba(236, 72, 153, 0.17), transparent 38%), radial-gradient(circle at 85% 30%, rgba(6, 182, 212, 0.16), transparent 42%), radial-gradient(circle at 50% 80%, rgba(139, 92, 246, 0.12), transparent 55%)' }} />
         <Scene3D component={HeroShapes3D} className="!absolute inset-0 pointer-events-none opacity-40 md:opacity-90" />
         
         <div className="max-w-7xl mx-auto px-6 md:px-12 w-full relative z-10">
           <div className="grid lg:grid-cols-2 gap-12 items-center">
+            <motion.div style={{ y: heroTextY, opacity: heroFade }}>
             <motion.div
               initial={{ opacity: 0, x: -50 }}
               animate={{ opacity: 1, x: 0 }}
@@ -103,6 +115,7 @@ export default function Home() {
               </p>
 
               <div className="flex flex-col sm:flex-row items-center gap-4 pt-4">
+                <Magnetic className="w-full sm:w-auto">
                 <Button 
                   onClick={() => navigate('/products')}
                   className="w-full sm:w-auto rounded-full bg-primary hover:bg-primary/90 text-white px-8 py-6 text-lg shadow-[0_0_20px_rgba(139,92,246,0.3)] hover:shadow-[0_0_30px_rgba(139,92,246,0.5)] hover:-translate-y-1 transition-all duration-300"
@@ -111,6 +124,8 @@ export default function Home() {
                   Explore Collections
                   <ArrowRight className="ml-2 h-5 w-5" />
                 </Button>
+                </Magnetic>
+                <Magnetic className="w-full sm:w-auto" strength={0.2}>
                 <Button
                   asChild
                   variant="outline"
@@ -118,24 +133,27 @@ export default function Home() {
                 >
                   <Link to="/contact">Custom Order Inquiry</Link>
                 </Button>
+                </Magnetic>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-3">
-                <div className="glass-panel rounded-2xl px-4 py-3">
+                <div className="glass-panel spotlight rounded-2xl px-4 py-3">
                   <p className="text-xs uppercase tracking-widest text-muted-foreground">Collections</p>
-                  <p className="text-2xl font-bold">{categories.length || '--'}</p>
+                  <p className="text-2xl font-bold"><CountUp value={categories.length} /></p>
                 </div>
-                <div className="glass-panel rounded-2xl px-4 py-3">
+                <div className="glass-panel spotlight rounded-2xl px-4 py-3">
                   <p className="text-xs uppercase tracking-widest text-muted-foreground">Made in India</p>
-                  <p className="text-2xl font-bold">100%</p>
+                  <p className="text-2xl font-bold"><CountUp value={100} suffix="%" /></p>
                 </div>
-                <div className="glass-panel rounded-2xl px-4 py-3 col-span-2 sm:col-span-1">
+                <div className="glass-panel spotlight rounded-2xl px-4 py-3 col-span-2 sm:col-span-1">
                   <p className="text-xs uppercase tracking-widest text-muted-foreground">Design-first</p>
                   <p className="text-2xl font-bold">3D+</p>
                 </div>
               </div>
             </motion.div>
+            </motion.div>
 
+            <motion.div style={{ y: heroImageY }}>
             <motion.div
               initial={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -178,7 +196,17 @@ export default function Home() {
               </TiltCard>
               <div className="absolute -z-10 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[120%] h-[120%] bg-primary/20 blur-[100px] rounded-full" />
             </motion.div>
+            </motion.div>
           </div>
+        </div>
+      </section>
+
+      <section className="relative isolate py-10 overflow-hidden" aria-label="Highlights" data-testid="marquee-band">
+        <div className="-rotate-2 scale-105 bg-gradient-to-r from-primary via-secondary to-accent py-4 shadow-[0_10px_40px_-10px_rgba(139,92,246,0.6)]">
+          <Marquee items={MARQUEE_ITEMS} className="text-xl md:text-2xl font-semibold uppercase tracking-widest text-white [&_.text-primary]:text-white/70" />
+        </div>
+        <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 rotate-2 scale-105 -z-10 bg-white/5 border-y border-white/10 py-4 backdrop-blur">
+          <Marquee items={MARQUEE_ITEMS} reverse speed={40} className="text-xl md:text-2xl font-semibold uppercase tracking-widest text-foreground/40" />
         </div>
       </section>
 
@@ -207,9 +235,11 @@ export default function Home() {
               transition={{ duration: 0.6 }}
             >
               <p className="text-sm font-mono uppercase tracking-widest text-primary mb-3">From filament to form</p>
-              <h2 className="text-4xl md:text-5xl font-semibold tracking-tight">
-                Built <span className="animate-gradient-text">layer by layer</span>
-              </h2>
+              <RevealText
+                as="h2"
+                className="block text-4xl md:text-5xl font-semibold tracking-tight"
+                segments={[{ text: 'Built' }, { text: 'layer by layer', className: 'animate-gradient-text' }]}
+              />
             </motion.div>
             <div className="space-y-4">
               {PRINT_STEPS.map(({ icon: Icon, title, text }, i) => (
@@ -222,7 +252,7 @@ export default function Home() {
                   style={{ transformPerspective: 900 }}
                 >
                   <TiltCard maxTilt={6} innerClassName="rounded-2xl">
-                    <div className="glass-panel rounded-2xl p-5 flex gap-4 items-start">
+                    <div className="glass-panel spotlight rounded-2xl p-5 flex gap-4 items-start">
                       <div className="shrink-0 h-11 w-11 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
                         <Icon className="h-5 w-5" />
                       </div>
@@ -248,9 +278,7 @@ export default function Home() {
             transition={{ duration: 0.6 }}
             className="text-center mb-16"
           >
-            <h2 className="text-4xl md:text-5xl font-semibold tracking-tight mb-4" data-testid="categories-title">
-              Explore Categories
-            </h2>
+            <RevealText as="h2" text="Explore Categories" className="block text-4xl md:text-5xl font-semibold tracking-tight mb-4" data-testid="categories-title" />
             <p className="text-base md:text-lg text-muted-foreground" data-testid="categories-subtitle">
               Discover unique 3D printed creations across various collections
             </p>
@@ -322,17 +350,19 @@ export default function Home() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6 }}
-            className="surface-elevated rounded-3xl border border-white/10 px-6 py-14 md:px-12"
+            className="surface-elevated spotlight rounded-3xl border border-white/10 px-6 py-14 md:px-12"
           >
-            <h2 className="text-3xl md:text-4xl font-semibold tracking-tight mb-4">Stay Connected</h2>
+            <RevealText as="h2" text="Stay Connected" className="block text-3xl md:text-4xl font-semibold tracking-tight mb-4" />
             <p className="text-base md:text-lg text-muted-foreground mb-8">
               Subscribe to our newsletter for exclusive updates, new products, and special offers
             </p>
+            <Magnetic className="inline-block">
             <Button asChild className="rounded-full bg-primary hover:bg-primary/90 text-white px-8 py-6 text-lg shadow-[0_0_20px_rgba(139,92,246,0.3)] hover:shadow-[0_0_30px_rgba(139,92,246,0.5)] transition-all duration-300">
               <Link to="/contact">
                 Subscribe Now
               </Link>
             </Button>
+            </Magnetic>
           </motion.div>
         </div>
       </section>

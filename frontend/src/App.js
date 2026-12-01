@@ -31,11 +31,16 @@ import ChatWidget from './components/ChatWidget';
 import ScrollToTop from './components/ScrollToTop';
 import { Toaster } from './components/ui/sonner';
 import { ThemeProvider } from './components/ThemeProvider';
+import { MotionConfig } from 'framer-motion';
+import ScrollProgress from './components/effects/ScrollProgress';
+import PageTransition from './components/effects/PageTransition';
+import useSpotlight from './components/effects/useSpotlight';
 
 import { useApp } from './context/AppContext';
 
 function App() {
   const { user, setUser, cartCount, setCartCount, loading: isAuthChecking } = useApp();
+  useSpotlight();
 
   const ProtectedRoute = ({ children, adminOnly = false }) => {
     // Show loading state while checking authentication
@@ -61,10 +66,13 @@ function App() {
 
   return (
     <ThemeProvider defaultTheme="dark">
+      <MotionConfig reducedMotion="user">
       <div className="App min-h-screen bg-background text-foreground">
         <BrowserRouter>
           <ScrollToTop />
+          <ScrollProgress />
           <Navbar />
+          <PageTransition>
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/products" element={<Products />} />
@@ -91,11 +99,13 @@ function App() {
             <Route path="/admin/chat" element={<ProtectedRoute adminOnly><AdminChat /></ProtectedRoute>} />
             <Route path="/admin/encashment" element={<ProtectedRoute adminOnly><AdminEncashment /></ProtectedRoute>} />
           </Routes>
+          </PageTransition>
           <Footer />
           <ChatWidget />
           <Toaster position="top-right" />
         </BrowserRouter>
       </div>
+      </MotionConfig>
     </ThemeProvider>
   );
 }

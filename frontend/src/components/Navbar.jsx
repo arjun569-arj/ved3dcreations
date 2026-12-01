@@ -40,8 +40,8 @@ export default function Navbar() {
   const navItemClass = (path) =>
     `px-4 py-2 rounded-full transition-all duration-300 ${
       isActive(path)
-        ? 'bg-white/10 text-white border border-white/20'
-        : 'text-foreground/90 hover:text-white hover:bg-white/5'
+        ? 'bg-primary/10 text-primary border border-primary/25 dark:bg-white/10 dark:text-white dark:border-white/20'
+        : 'text-foreground/90 hover:text-foreground hover:bg-white/5'
     }`;
 
   return (
