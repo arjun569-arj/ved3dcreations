@@ -6,7 +6,8 @@ from ..models.schemas import Product, ProductCreate, Category, CategoryCreate, C
 from ..core.database import db
 from ..core.security import get_admin_user, get_current_user, get_optional_user
 from ..core.utils import generate_slug, attach_ratings_to_products
-from ..services.email import send_email
+from urllib.parse import quote
+from ..services.email import send_email, esc
 import asyncio
 import logging
 
@@ -81,11 +82,11 @@ async def notify_subscribers(product: Product):
                 <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
                     <h2 style="color: #8b5cf6;">New Product Alert! 🚀</h2>
                     <p>Hi there,</p>
-                    <p>We're excited to announce a new addition to our collection: <strong>{product.name}</strong>!</p>
+                    <p>We're excited to announce a new addition to our collection: <strong>{esc(product.name)}</strong>!</p>
                     
                     <div style="margin: 20px 0;">
-                        {"<img src='" + product.images[0] + "' style='max-width: 100%; border-radius: 10px;' />" if product.images else ""}
-                        <p>{product.description[:200]}...</p>
+                        {"<img src='" + esc(product.images[0]) + "' style='max-width: 100%; border-radius: 10px;' />" if product.images else ""}
+                        <p>{esc(product.description[:200])}...</p>
                         <p style="font-size: 20px; color: #8b5cf6; font-weight: bold;">Price: ₹{product.price:.2f}</p>
                     </div>
 
@@ -95,7 +96,7 @@ async def notify_subscribers(product: Product):
                     
                     <p style="margin-top: 50px; color: #666; font-size: 12px; border-top: 1px solid #eee; padding-top: 20px;">
                         You are receiving this email because you subscribed to updates from Ved3dCreations.<br>
-                        <a href="https://ved3dcreations.com/unsubscribe?email={email}" style="color: #666;">Unsubscribe</a>
+                        <a href="https://ved3dcreations.com/unsubscribe?email={quote(email)}" style="color: #666;">Unsubscribe</a>
                     </p>
                 </div>
             </body>
@@ -288,7 +289,8 @@ async def get_product_recommendations(product_id: str, limit: int = 10):
     
     # First, get co-purchased products
     if frequently_bought_ids:
-        fb_products = await db.products.find({"id": {"$in": frequently_bought_ids}, "id": {"$ne": product_id}}, {"_id": 0}).to_list(limit)
+        fb_ids = [pid for pid in frequently_bought_ids if pid != product_id]
+        fb_products = await db.products.find({"id": {"$in": fb_ids}}, {"_id": 0}).to_list(limit)
         recommendations.extend(fb_products)
     
     # Fill remaining with similar products

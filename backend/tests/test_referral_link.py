@@ -19,6 +19,9 @@ class FakeCollection:
         self.inserted.append(doc)
         return {"inserted_id": "fake-id"}
 
+    async def count_documents(self, query):
+        return 0
+
     async def update_one(self, query, update):
         self.updated.append((query, update))
         return {"matched_count": 1}

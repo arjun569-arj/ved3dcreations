@@ -1,13 +1,21 @@
 from pydantic import BaseModel, Field, ConfigDict, EmailStr, field_validator
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Literal
 from datetime import datetime, timezone, timedelta
 import uuid
 
 class UserRegister(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
-    name: str
-    referral_code: Optional[str] = None
+    name: str = Field(min_length=1, max_length=100)
+    referral_code: Optional[str] = Field(default=None, max_length=32)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Name is required")
+        return value
 
     @field_validator("password")
     @classmethod
@@ -20,7 +28,24 @@ class UserRegister(BaseModel):
 
 class UserLogin(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(max_length=128)
+
+
+class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    name: Optional[str] = Field(default=None, max_length=100)
+    phone: Optional[str] = Field(default=None, max_length=20)
+    email: Optional[EmailStr] = None
+    address: Optional[Dict[str, Optional[str]]] = None
+    photo_url: Optional[str] = Field(default=None, max_length=500)
+
+    @field_validator("name", "email", mode="before")
+    @classmethod
+    def blank_means_unchanged(cls, value):
+        # The profile form sends "" for untouched fields; don't wipe name/email with it.
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 class AdminChangePassword(BaseModel):
     current_password: str
@@ -111,11 +136,28 @@ class Product(BaseModel):
     review_count: int = 0
     views: int = 0
 
+MAX_ITEM_QUANTITY = 100
+
 class CartItem(BaseModel):
-    product_id: str
-    quantity: int
-    color: Optional[str] = None
-    note: Optional[str] = None
+    product_id: str = Field(min_length=1, max_length=64)
+    quantity: int = Field(ge=1, le=MAX_ITEM_QUANTITY)
+    color: Optional[str] = Field(default=None, max_length=50)
+    note: Optional[str] = Field(default=None, max_length=500)
+
+
+class CartQuantityUpdate(CartItem):
+    # 0 removes the item from the cart
+    quantity: int = Field(ge=0, le=MAX_ITEM_QUANTITY)
+
+
+class ShippingAddress(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    fullName: str = Field(min_length=1, max_length=100)
+    address: str = Field(min_length=1, max_length=500)
+    city: str = Field(min_length=1, max_length=100)
+    state: str = Field(default="", max_length=100)
+    pincode: str = Field(min_length=1, max_length=12)
+    phone: str = Field(min_length=1, max_length=20)
 
 class Cart(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -125,14 +167,27 @@ class Cart(BaseModel):
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class OrderCreate(BaseModel):
-    items: List[CartItem]
-    payment_method: str
-    total_amount: float
-    shipping_address: dict
-    razorpay_payment_id: Optional[str] = None
-    razorpay_order_id: Optional[str] = None
-    credits_used: float = 0.0
-    referral_code_used: Optional[str] = None
+    model_config = ConfigDict(extra="ignore")
+    items: List[CartItem] = Field(min_length=1, max_length=50)
+    payment_method: Literal["cod", "razorpay"]
+    # Client-sent total is ignored; the server always recalculates it.
+    total_amount: Optional[float] = None
+    shipping_address: ShippingAddress
+    credits_used: float = Field(default=0.0, ge=0)
+    referral_code_used: Optional[str] = Field(default=None, max_length=32)
+
+
+class RazorpayOrderRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    order_id: Optional[str] = None
+
+
+class PaymentUpdate(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    payment_status: Literal["paid", "payment failed"]
+    razorpay_payment_id: Optional[str] = Field(default=None, max_length=64)
+    razorpay_order_id: Optional[str] = Field(default=None, max_length=64)
+    razorpay_signature: Optional[str] = Field(default=None, max_length=256)
 
 class Order(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -150,6 +205,7 @@ class Order(BaseModel):
     razorpay_payment_id: Optional[str] = None
     razorpay_order_id: Optional[str] = None
     credits_used: float = 0.0
+    credits_refunded: bool = False
     referral_code_used: Optional[str] = None
     referral_reward_processed: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -176,10 +232,18 @@ class EmailSubscription(BaseModel):
     subscribed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class ContactMessage(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=100)
     email: EmailStr
-    subject: str
-    message: str
+    subject: str = Field(min_length=1, max_length=200)
+    message: str = Field(min_length=1, max_length=5000)
+
+
+class SubscribeRequest(BaseModel):
+    email: EmailStr
+
+
+class ReferralSendRequest(BaseModel):
+    email: EmailStr
 
 class PasswordResetToken(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -192,7 +256,7 @@ class PasswordResetToken(BaseModel):
 
 class ReviewCreate(BaseModel):
     rating: int = Field(ge=1, le=5)
-    comment: str
+    comment: str = Field(max_length=2000)
 
 class Review(BaseModel):
     model_config = ConfigDict(extra="ignore")

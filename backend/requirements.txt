@@ -8,7 +8,6 @@ passlib==1.7.4
 Pillow==12.1.0
 pydantic==2.12.5
 PyJWT==2.10.1
-PyJWT==2.10.1
 pymongo==4.5.0
 python-dotenv==1.2.1
 razorpay==2.0.0

@@ -99,7 +99,7 @@ export default function Profile() {
   const fetchProfile = async () => {
     const token = sessionStorage.getItem('token');
     try {
-      const response = await axios.get(`${API}/profile`, {
+      const response = await axios.get(`${API}/auth/profile`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const addr = response.data.address;
@@ -139,7 +139,7 @@ export default function Profile() {
     const token = sessionStorage.getItem('token');
     try {
       const response = await axios.put(
-        `${API}/profile`,
+        `${API}/auth/profile`,
         profile,
         { headers: { Authorization: `Bearer ${token}` } }
       );

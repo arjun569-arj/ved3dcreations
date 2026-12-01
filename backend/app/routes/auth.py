@@ -1,10 +1,10 @@
 import uuid
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends, status, BackgroundTasks
-from ..models.schemas import UserRegister, UserLogin, User, PasswordResetToken
-from ..core.security import hash_password, verify_password, create_token, get_current_user
+from ..models.schemas import UserRegister, UserLogin, User, PasswordResetToken, ProfileUpdate
+from ..core.security import hash_password, verify_password, create_token, get_current_user, password_changed_now
 from ..core.database import db
-from ..services.email import send_email
+from ..services.email import send_email, esc
 import os
 
 router = APIRouter()
@@ -27,7 +27,7 @@ async def register(user_data: UserRegister, background_tasks: BackgroundTasks):
         settings = await db.settings.find_one({}, {"referral_enabled": 1})
         referral_enabled = True if not settings else settings.get("referral_enabled", True)
         if referral_enabled:
-            referrer = await db.users.find_one({"referral_code": user_data.referral_code.upper()})
+            referrer = await db.users.find_one({"referral_code": user_data.referral_code.strip().upper()})
             if referrer:
                 user.referred_by = referrer["id"]
                 
@@ -41,7 +41,11 @@ async def register(user_data: UserRegister, background_tasks: BackgroundTasks):
     doc["password"] = hash_password(user_data.password)
     doc["created_at"] = doc["created_at"].isoformat()
     
-    await db.users.insert_one(doc)
+    try:
+        await db.users.insert_one(doc)
+    except Exception:
+        # Unique index on email: a parallel registration won the race.
+        raise HTTPException(status_code=400, detail="Email already registered")
     
     # Send welcome email
     welcome_html = f"""
@@ -49,7 +53,7 @@ async def register(user_data: UserRegister, background_tasks: BackgroundTasks):
     <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
         <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
             <h2 style="color: #8b5cf6;">Welcome to Ved3dCreations! 🎉</h2>
-            <p>Hi {user_data.name},</p>
+            <p>Hi {esc(user_data.name)},</p>
             <p>Thank you for registering with Ved3dCreations! We're excited to have you as part of our community.</p>
             <p>Explore our unique collection of 3D printed products and bring your imagination to life.</p>
             <p style="margin-top: 30px;">
@@ -64,7 +68,7 @@ async def register(user_data: UserRegister, background_tasks: BackgroundTasks):
     </body>
     </html>
     """
-    background_tasks.add_task(send_email, user_data.email, "Welcome to Ved3dCreations!", welcome_html)
+    background_tasks.add_task(send_email, email_lower, "Welcome to Ved3dCreations!", welcome_html)
     
     token = create_token(user.id, user.email, user.is_admin)
     return {"token": token, "user": user.model_dump()}
@@ -79,7 +83,8 @@ async def login(credentials: UserLogin):
     if not verify_password(credentials.password, user_doc["password"]):
         raise HTTPException(status_code=401, detail="Invalid credentials")
     
-    del user_doc["password"]
+    user_doc.pop("password", None)
+    user_doc.pop("password_changed_at", None)
     token = create_token(user_doc["id"], user_doc["email"], user_doc.get("is_admin", False))
     return {"token": token, "user": user_doc}
 
@@ -89,30 +94,40 @@ async def get_me(current_user: dict = Depends(get_current_user)):
     return current_user
 
 @router.put("/profile")
-async def update_profile(profile_data: dict, current_user: dict = Depends(get_current_user)):
-    allowed_fields = ["name", "phone", "email", "address", "photo_url"]
-    update_data = {k: v for k, v in profile_data.items() if k in allowed_fields}
+async def update_profile(profile_data: ProfileUpdate, current_user: dict = Depends(get_current_user)):
+    update_data = profile_data.model_dump(exclude_unset=True, exclude_none=True)
+    if "name" in update_data:
+        update_data["name"] = update_data["name"].strip()
+    if "address" in update_data:
+        # Keep only short string fields from the address object.
+        update_data["address"] = {str(k)[:50]: ("" if v is None else str(v))[:500] for k, v in list(update_data["address"].items())[:20]}
     
     if not update_data:
         raise HTTPException(status_code=400, detail="No valid fields to update")
     
-    if "email" in update_data and update_data["email"] != current_user["email"]:
-        existing = await db.users.find_one({"email": update_data["email"]}, {"_id": 0})
-        if existing:
-            raise HTTPException(status_code=400, detail="Email already in use")
+    if "email" in update_data:
+        update_data["email"] = update_data["email"].lower()
+        if update_data["email"] != current_user["email"]:
+            existing = await db.users.find_one({"email": update_data["email"]}, {"_id": 1})
+            if existing:
+                raise HTTPException(status_code=400, detail="Email already in use")
     
-    result = await db.users.update_one({"id": current_user["id"]}, {"$set": update_data})
+    try:
+        result = await db.users.update_one({"id": current_user["id"]}, {"$set": update_data})
+    except Exception:
+        raise HTTPException(status_code=400, detail="Email already in use")
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="User not found")
     
-    updated_user = await db.users.find_one({"id": current_user["id"]}, {"_id": 0, "password": 0})
+    updated_user = await db.users.find_one({"id": current_user["id"]}, {"_id": 0, "password": 0, "password_changed_at": 0})
     return updated_user
 
 @router.post("/forgot-password")
 async def forgot_password(email_data: dict, background_tasks: BackgroundTasks):
     email = email_data.get("email")
-    if not email:
+    if not email or not isinstance(email, str):
         raise HTTPException(status_code=400, detail="Email is required")
+    email = email.strip().lower()
     
     user = await db.users.find_one({"email": email}, {"_id": 0})
     if not user:
@@ -132,7 +147,7 @@ async def forgot_password(email_data: dict, background_tasks: BackgroundTasks):
     <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
         <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
             <h2 style="color: #8b5cf6;">Password Reset Request</h2>
-            <p>Hi {user['name']},</p>
+            <p>Hi {esc(user['name'])},</p>
             <p>We received a request to reset your password for your Ved3dCreations account.</p>
             <p>Click the button below to reset your password:</p>
             <p style="margin: 30px 0;">
@@ -150,7 +165,7 @@ async def forgot_password(email_data: dict, background_tasks: BackgroundTasks):
 @router.post("/verify-reset-token")
 async def verify_reset_token(token_data: dict):
     token = token_data.get("token")
-    if not token:
+    if not token or not isinstance(token, str):
         raise HTTPException(status_code=400, detail="Token is required")
     
     reset_token_doc = await db.password_reset_tokens.find_one({"token": token}, {"_id": 0})
@@ -173,7 +188,7 @@ async def reset_password(reset_data: dict):
     token = reset_data.get("token")
     new_password = reset_data.get("password")
     
-    if not token or not new_password:
+    if not isinstance(token, str) or not isinstance(new_password, str) or not token or not new_password:
         raise HTTPException(status_code=400, detail="Token and password are required")
     if len(new_password) < 8 or len(new_password) > 128:
         raise HTTPException(status_code=400, detail="Password must be 8-128 characters")
@@ -193,9 +208,19 @@ async def reset_password(reset_data: dict):
     if expires_at < datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail="This reset link has expired")
     
+    # Claim the token atomically so it can only be used once.
+    claimed = await db.password_reset_tokens.update_one({"token": token, "used": {"$ne": True}}, {"$set": {"used": True}})
+    if claimed.modified_count == 0:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    
     hashed_password = hash_password(new_password)
-    await db.users.update_one({"id": reset_token_doc["user_id"]}, {"$set": {"password": hashed_password}})
-    await db.password_reset_tokens.update_one({"token": token}, {"$set": {"used": True}})
+    await db.users.update_one(
+        {"id": reset_token_doc["user_id"]},
+        # Logs out every existing session (tokens issued before this moment).
+        {"$set": {"password": hashed_password, "password_changed_at": password_changed_now()}}
+    )
+    # Any other outstanding reset links for this user stop working too.
+    await db.password_reset_tokens.update_many({"user_id": reset_token_doc["user_id"], "used": {"$ne": True}}, {"$set": {"used": True}})
     
     return {"message": "Password reset successfully"}
 
@@ -205,7 +230,7 @@ async def get_referrer_name(code: str):
     if settings and not settings.get("referral_enabled", True):
         raise HTTPException(status_code=400, detail="Referral program is disabled")
 
-    user = await db.users.find_one({"referral_code": code.upper()}, {"_id": 0, "name": 1})
+    user = await db.users.find_one({"referral_code": code.strip().upper()[:32]}, {"_id": 0, "name": 1})
     if not user:
         raise HTTPException(status_code=404, detail="Invalid referral code")
     return {"name": user["name"]}

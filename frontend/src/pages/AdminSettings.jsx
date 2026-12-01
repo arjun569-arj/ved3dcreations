@@ -78,12 +78,16 @@ export default function AdminSettings() {
     const token = sessionStorage.getItem('token');
     setChangingPassword(true);
     try {
-      await axios.post(`${API}/admin/change-password`, {
+      const response = await axios.post(`${API}/admin/change-password`, {
         current_password: passwordData.current_password,
         new_password: passwordData.new_password
       }, {
         headers: { Authorization: `Bearer ${token}` }
       });
+      // Changing the password signs out older sessions; keep this one with the fresh token.
+      if (response.data?.token) {
+        sessionStorage.setItem('token', response.data.token);
+      }
       toast.success('Password updated successfully');
       setPasswordData({ current_password: '', new_password: '', confirm_password: '' });
     } catch (error) {

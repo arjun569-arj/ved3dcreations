@@ -3,9 +3,10 @@ from typing import List, Optional
 from datetime import datetime, timezone, timedelta
 from ..models.schemas import StoreSettings, AdminChangePassword
 from ..core.database import db
-from ..core.security import get_admin_user, verify_password, hash_password
-from ..core.utils import process_referral_reward, reverse_referral_reward
-from ..services.email import send_email
+from ..core.security import get_admin_user, verify_password, hash_password, password_changed_now
+from ..core.utils import process_referral_reward
+from ..services.email import send_email, esc
+from ..services.payments import handle_order_cancellation
 import logging
 
 router = APIRouter()
@@ -154,8 +155,13 @@ async def change_admin_password(data: AdminChangePassword, current_user: dict = 
     if not user_doc or not verify_password(data.current_password, user_doc["password"]):
         raise HTTPException(status_code=400, detail="Incorrect current password")
     
-    await db.users.update_one({"id": current_user["id"]}, {"$set": {"password": hash_password(data.new_password)}})
-    return {"message": "Password updated successfully"}
+    await db.users.update_one(
+        {"id": current_user["id"]},
+        {"$set": {"password": hash_password(data.new_password), "password_changed_at": password_changed_now()}}
+    )
+    # Other sessions are logged out; hand back a fresh token for this one.
+    from ..core.security import create_token
+    return {"message": "Password updated successfully", "token": create_token(current_user["id"], current_user["email"], True)}
 
 @router.delete("/users/{user_id}", dependencies=[Depends(get_admin_user)])
 async def delete_user(user_id: str):
@@ -176,17 +182,18 @@ async def update_order_status(order_id: str, status_data: dict):
     
     update_fields = {"order_status": order_status}
     for field in ["tracking_number", "courier_service", "delivery_timeframe"]:
-        if field in status_data: update_fields[field] = status_data[field]
+        if field in status_data and status_data[field] is not None:
+            update_fields[field] = str(status_data[field])[:200]
     
     await db.orders.update_one({"id": order_id}, {"$set": update_fields})
     
-    # Process referral reward if delivered
+    cancellation = None
     if order_status == "delivered":
         updated_order = await db.orders.find_one({"id": order_id}, {"_id": 0})
         await process_referral_reward(updated_order)
-    elif order_status == "cancelled":
-        # If a rewarded order is later cancelled, reverse the previously granted cashback.
-        await reverse_referral_reward(order)
+    elif order_status == "cancelled" and order.get("order_status") != "cancelled":
+        # Return credits, refund online payment, reverse referral cashback (each runs once).
+        cancellation = await handle_order_cancellation(order)
     
     # Send status update email
     try:
@@ -202,14 +209,19 @@ async def update_order_status(order_id: str, status_data: dict):
                 "cancelled": "Your order has been cancelled."
             }
             status_msg = status_messages.get(order_status, f"Your order status has been updated to {order_status}.")
+            if cancellation:
+                if cancellation["refund_status"] in ("refunded", "failed"):
+                    status_msg += " Your online payment will be refunded within 5-7 business days."
+                if cancellation["credits_refunded"] > 0:
+                    status_msg += f" ₹{cancellation['credits_refunded']:.2f} in credits has been returned to your account."
             
             tracking_info = ""
             if "tracking_number" in update_fields and "courier_service" in update_fields:
                 tracking_info = f"""
                 <div style="background-color: #f0f9ff; padding: 20px; border-radius: 10px; margin: 20px 0; border-left: 4px solid #3b82f6;">
                     <h3 style="margin-top: 0; color: #1e40af;">Tracking Information</h3>
-                    <p><strong>Courier:</strong> {update_fields['courier_service']}</p>
-                    <p><strong>Tracking Number:</strong> {update_fields['tracking_number']}</p>
+                    <p><strong>Courier:</strong> {esc(update_fields['courier_service'])}</p>
+                    <p><strong>Tracking Number:</strong> {esc(update_fields['tracking_number'])}</p>
                 </div>
                 """
             
@@ -218,7 +230,7 @@ async def update_order_status(order_id: str, status_data: dict):
             <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
                 <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
                     <h2 style="color: #8b5cf6;">Order Status Updated</h2>
-                    <p>Hi {user.get('name', 'Customer')},</p>
+                    <p>Hi {esc(user.get('name', 'Customer'))},</p>
                     <p>{status_msg}</p>
                     <div style="background-color: #f5f5f5; padding: 20px; border-radius: 10px; margin: 20px 0;">
                         <p><strong>Order ID:</strong> {order['id'][:8].upper()}</p>
@@ -264,17 +276,7 @@ async def update_encashment_status(request_id: str, status_data: dict):
     if new_status not in ["approved", "rejected"]:
         raise HTTPException(status_code=400, detail="Invalid status")
     
-    request = await db.encashment_requests.find_one({"id": request_id}, {"_id": 0})
-    if not request:
-        raise HTTPException(status_code=404, detail="Request not found")
-    
-    if request["status"] != "pending":
-        raise HTTPException(status_code=400, detail="Request is already processed")
-    
-    user = await db.users.find_one({"id": request["user_id"]}, {"_id": 0})
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-
+    reason = str(reason)[:500]
     update_doc = {
         "status": new_status, 
         "processed_at": datetime.now(timezone.utc).isoformat()
@@ -282,10 +284,19 @@ async def update_encashment_status(request_id: str, status_data: dict):
     if new_status == "rejected":
         update_doc["rejection_reason"] = reason
 
-    await db.encashment_requests.update_one(
-        {"id": request_id},
-        {"$set": update_doc}
+    # Atomic: a double-click can't approve/reject (and refund) twice.
+    request = await db.encashment_requests.find_one_and_update(
+        {"id": request_id, "status": "pending"},
+        {"$set": update_doc},
+        projection={"_id": 0},
     )
+    if not request:
+        exists = await db.encashment_requests.find_one({"id": request_id}, {"_id": 1})
+        if not exists:
+            raise HTTPException(status_code=404, detail="Request not found")
+        raise HTTPException(status_code=400, detail="Request is already processed")
+    
+    user = await db.users.find_one({"id": request["user_id"]}, {"_id": 0}) or {}
     
     if new_status == "approved":
         # Credits were already deducted at request time
@@ -293,14 +304,15 @@ async def update_encashment_status(request_id: str, status_data: dict):
         <html>
         <body>
             <h2 style="color: #8b5cf6;">Encashment Approved! ✅</h2>
-            <p>Hi {user['name']},</p>
+            <p>Hi {esc(user.get('name', 'Customer'))},</p>
             <p>Your request to encash {request['amount']} credits has been approved.</p>
             <p>The amount will be processed and sent to your registered payment method shortly.</p>
             <p>Thank you for being part of Ved3dCreations!</p>
         </body>
         </html>
         """
-        await send_email(user["email"], "Encashment Request Approved - Ved3dCreations", email_content)
+        if user.get("email"):
+            await send_email(user["email"], "Encashment Request Approved - Ved3dCreations", email_content)
     
     elif new_status == "rejected":
         # Refund credits back to user
@@ -314,14 +326,15 @@ async def update_encashment_status(request_id: str, status_data: dict):
         <html>
         <body>
             <h2 style="color: #ef4444;">Encashment Request Rejected</h2>
-            <p>Hi {user['name']},</p>
+            <p>Hi {esc(user.get('name', 'Customer'))},</p>
             <p>Your request to encash {request['amount']} credits has been rejected.</p>
-            <p><strong>Reason:</strong> {reason}</p>
+            <p><strong>Reason:</strong> {esc(reason)}</p>
             <p>The credits have been refunded to your account.</p>
             <p>If you have any questions, please contact us.</p>
         </body>
         </html>
         """
-        await send_email(user["email"], "Encashment Request Update - Ved3dCreations", email_content)
+        if user.get("email"):
+            await send_email(user["email"], "Encashment Request Update - Ved3dCreations", email_content)
 
     return {"message": f"Request {new_status} successfully"}

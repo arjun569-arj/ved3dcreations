@@ -1,4 +1,5 @@
-from fastapi import APIRouter, HTTPException, Depends, UploadFile, File
+import asyncio
+from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Response
 from typing import List, Optional
 from datetime import datetime, timezone
 import uuid
@@ -6,11 +7,12 @@ import os
 from pathlib import Path
 import cloudinary
 import cloudinary.uploader
-from ..models.schemas import HeroImage, HeroImageCreate, ContactMessage, EmailSubscription
+from ..models.schemas import HeroImage, HeroImageCreate, ContactMessage, EmailSubscription, SubscribeRequest
 from ..core.database import db
 from ..core.security import get_admin_user
 from ..core.config import settings
-from ..services.email import send_email
+from ..services.email import send_email, esc
+from ..core.tasks import build_sitemap_xml
 
 router = APIRouter()
 
@@ -77,16 +79,14 @@ async def upload_file(file: UploadFile = File(...)):
         raise HTTPException(status_code=413, detail="File too large (max 10 MB)")
 
     try:
-        result = cloudinary.uploader.upload(file.file)
+        result = await asyncio.to_thread(cloudinary.uploader.upload, file.file)
         return {"url": result.get("secure_url")}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Upload failed: {str(e)}")
+    except Exception:
+        raise HTTPException(status_code=500, detail="Upload failed")
 
 @router.post("/subscribe")
-async def subscribe(sub_data: dict):
-    email = sub_data.get("email")
-    if not email:
-        raise HTTPException(status_code=400, detail="Email is required")
+async def subscribe(sub_data: SubscribeRequest):
+    email = sub_data.email.lower()
     
     existing = await db.subscriptions.find_one({"email": email})
     if existing:
@@ -100,7 +100,8 @@ async def subscribe(sub_data: dict):
 
 @router.get("/unsubscribe")
 async def unsubscribe(email: str):
-    await db.subscriptions.delete_one({"email": email})
+    # Kept link-only (no login) so unsubscribe links in past emails keep working.
+    await db.subscriptions.delete_one({"email": email.strip().lower()[:254]})
     return {"message": "Unsubscribed successfully"}
 
 @router.post("/contact")
@@ -111,13 +112,20 @@ async def contact(message: ContactMessage):
     <html>
     <body>
         <h2>New Contact Message</h2>
-        <p><strong>Name:</strong> {message.name}</p>
-        <p><strong>Email:</strong> {message.email}</p>
-        <p><strong>Subject:</strong> {message.subject}</p>
+        <p><strong>Name:</strong> {esc(message.name)}</p>
+        <p><strong>Email:</strong> {esc(message.email)}</p>
+        <p><strong>Subject:</strong> {esc(message.subject)}</p>
         <p><strong>Message:</strong></p>
-        <p>{message.message}</p>
+        <p style="white-space: pre-wrap;">{esc(message.message)}</p>
     </body>
     </html>
     """
     await send_email(admin_email, f"Contact: {message.subject}", contact_html)
     return {"message": "Message sent successfully"}
+
+
+@router.get("/sitemap.xml")
+async def sitemap():
+    """Live sitemap; the Vercel site proxies /sitemap.xml here."""
+    xml = await build_sitemap_xml()
+    return Response(content=xml, media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})

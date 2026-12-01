@@ -72,7 +72,7 @@ export default function Checkout() {
     const token = sessionStorage.getItem('token');
     if (!token) return;
     try {
-      const response = await axios.get(`${API}/profile`, {
+      const response = await axios.get(`${API}/auth/profile`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const profile = response.data;
@@ -148,7 +148,7 @@ export default function Checkout() {
     if (!token) return;
     try {
       await axios.put(
-        `${API}/profile`,
+        `${API}/auth/profile`,
         {
           phone: shippingAddress.phone,
           address: shippingAddress
@@ -160,13 +160,13 @@ export default function Checkout() {
     }
   };
 
-  const handleRazorpayPayment = async (razorpayOrderId, backendOrderId, amount) => {
+  const handleRazorpayPayment = async (razorpayOrderId, backendOrderId, amountPaise) => {
     const token = sessionStorage.getItem('token');
     const user = JSON.parse(sessionStorage.getItem('user'));
 
     const options = {
       key: settings.razorpay_key_id,
-      amount: amount * 100,
+      amount: amountPaise,
       currency: 'INR',
       name: 'Ved3dCreations',
       description: '3D Printed Products',
@@ -262,19 +262,17 @@ export default function Checkout() {
       );
 
       const backendOrderId = backendOrderResponse.data.id;
+      // Fully covered by credits: the server already marked it paid, no gateway needed.
+      const needsOnlinePayment = paymentMethod === 'razorpay' && backendOrderResponse.data.payment_status === 'pending';
 
-      if (paymentMethod === 'razorpay') {
+      if (needsOnlinePayment) {
+        // The server decides the amount from the stored order; we only say which order.
         const razorpayOrderResponse = await axios.post(
           `${API}/orders/create-razorpay-order`,
-          { 
-            amount: total,
-            items: cart.items,
-            shipping_address: shippingAddress,
-            credits_used: creditsToApply
-          },
+          { order_id: backendOrderId },
           { headers: { Authorization: `Bearer ${token}` } }
         );
-        await handleRazorpayPayment(razorpayOrderResponse.data.id, backendOrderId, total);
+        await handleRazorpayPayment(razorpayOrderResponse.data.id, backendOrderId, razorpayOrderResponse.data.amount);
       } else {
         await saveUserProfile();
         await fetchCartCount();
@@ -282,7 +280,9 @@ export default function Checkout() {
         navigate('/orders');
       }
     } catch (error) {
-      toast.error('Failed to place order');
+      toast.error(error.response?.data?.detail && typeof error.response.data.detail === 'string'
+        ? error.response.data.detail
+        : 'Failed to place order');
       setProcessing(false);
     }
   };

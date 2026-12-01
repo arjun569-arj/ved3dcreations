@@ -6,3 +6,10 @@ COMPLETE_NARRATION.md
 backend/.env
 frontend/.env
 *.env.local
+
+# Python build artifacts and local envs
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/

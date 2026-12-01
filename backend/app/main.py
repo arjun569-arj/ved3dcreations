@@ -1,5 +1,8 @@
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 import asyncio
 import logging
 import os
@@ -9,7 +12,7 @@ import cloudinary
 from .core.config import settings
 from .core.database import db, client
 from .core.middleware import RateLimitMiddleware
-from .core.tasks import cleanup_pending_orders, generate_sitemap
+from .core.tasks import cleanup_pending_orders
 from .core.security import hash_password
 from .models.schemas import User
 from .routes import auth, products, cart, orders, admin, core, chat, referral
@@ -29,7 +32,25 @@ cloudinary.config(
     secure=True
 )
 
-app = FastAPI(title=settings.PROJECT_NAME)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await startup()
+    yield
+    client.close()
+    logger.info("Database connection closed")
+
+
+app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    # Frontend toasts show `detail` directly, so return one readable sentence.
+    first = exc.errors()[0] if exc.errors() else {}
+    field = ".".join(str(p) for p in first.get("loc", []) if p not in ("body", "query", "path"))
+    message = first.get("msg", "Invalid request").removeprefix("Value error, ")
+    detail = f"{field}: {message}" if field else message
+    return JSONResponse(status_code=422, content={"detail": detail})
 
 # Middleware
 origins = [
@@ -50,7 +71,7 @@ if settings.CORS_ORIGINS:
 logger.info(f"Allowed CORS origins: {origins}")
 
 # Rate limiting should be inner
-app.add_middleware(RateLimitMiddleware, max_requests=100, window_seconds=60)
+app.add_middleware(RateLimitMiddleware)
 
 # CORSMiddleware should be added LAST to be the OUTERMOST middleware
 # This ensures it handles CORS for all responses, including those from other middlewares
@@ -72,8 +93,7 @@ app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
 app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
 app.include_router(referral.router, prefix="/api/referral", tags=["referral"])
 
-@app.on_event("startup")
-async def startup_event():
+async def startup():
     # Create DB Indexes for performance and cost minimization
     try:
         await db.products.create_index("slug", unique=True)
@@ -89,6 +109,11 @@ async def startup_event():
         await db.orders.create_index("id", unique=True)
         await db.orders.create_index("user_id")
         await db.orders.create_index("created_at")
+        await db.orders.create_index("razorpay_order_id", sparse=True)
+        await db.orders.create_index("razorpay_payment_id", sparse=True)
+        await db.orders.create_index([("payment_status", 1), ("payment_method", 1), ("created_at", 1)])
+        await db.referrals.create_index([("referrer_id", 1), ("created_at", 1)])
+        await db.password_reset_tokens.create_index("token")
         
         await db.carts.create_index("user_id", unique=True)
         
@@ -100,7 +125,6 @@ async def startup_event():
 
     # Background tasks
     asyncio.create_task(cleanup_pending_orders())
-    asyncio.create_task(generate_sitemap())
     
     # Optional admin bootstrap. Create only when explicit credentials are provided.
     admin_email = os.environ.get("DEFAULT_ADMIN_EMAIL")
@@ -134,11 +158,6 @@ async def startup_event():
         for hero in default_heroes:
             hero["id"] = str(uuid.uuid4())
             await db.hero_images.insert_one(hero)
-
-@app.on_event("shutdown")
-async def shutdown_event():
-    client.close()
-    logger.info("Database connection closed")
 
 @app.get("/")
 async def root():

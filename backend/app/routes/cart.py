@@ -2,7 +2,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Depends
 from typing import List, Optional
 from datetime import datetime, timezone
-from ..models.schemas import Cart, CartItem
+from ..models.schemas import Cart, CartItem, CartQuantityUpdate, MAX_ITEM_QUANTITY
 from ..core.database import db
 from ..core.security import get_current_user
 
@@ -12,8 +12,10 @@ logger = logging.getLogger(__name__)
 @router.post("/add")
 @router.post("")
 async def add_to_cart(item: CartItem, current_user: dict = Depends(get_current_user)):
+    product = await db.products.find_one({"id": item.product_id}, {"_id": 1})
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
     try:
-        logger.info(f"Adding item to cart for user {current_user.get('id')}: {item}")
         cart = await db.carts.find_one({"user_id": current_user["id"]}, {"_id": 0})
         
         if not cart:
@@ -29,7 +31,7 @@ async def add_to_cart(item: CartItem, current_user: dict = Depends(get_current_u
             found = False
             for i in items:
                 if i["product_id"] == item.product_id and (i.get("color") or None) == (item.color or None) and (i.get("note") or None) == (item.note or None):
-                    i["quantity"] += item.quantity
+                    i["quantity"] = min(int(i.get("quantity", 0)) + item.quantity, MAX_ITEM_QUANTITY)
                     found = True
                     break
             
@@ -44,10 +46,10 @@ async def add_to_cart(item: CartItem, current_user: dict = Depends(get_current_u
         return {"message": "Item added to cart"}
     except Exception as e:
         logger.error(f"Error adding to cart: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Could not add item to cart")
 
 @router.put("/update")
-async def update_cart_quantity(item: CartItem, current_user: dict = Depends(get_current_user)):
+async def update_cart_quantity(item: CartQuantityUpdate, current_user: dict = Depends(get_current_user)):
     cart = await db.carts.find_one({"user_id": current_user["id"]}, {"_id": 0})
     if not cart:
         raise HTTPException(status_code=404, detail="Cart not found")

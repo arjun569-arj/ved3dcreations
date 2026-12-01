@@ -1,191 +1,73 @@
 from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks
-from typing import List, Optional
-from datetime import datetime, timezone
-import os
-import uuid
+from typing import List
+from datetime import datetime, timezone, timedelta
 import logging
-from ..models.schemas import Order, OrderCreate, CartItem
+from ..models.schemas import Order, OrderCreate, CartItem, RazorpayOrderRequest, PaymentUpdate
 from ..core.database import db
 from ..core.security import get_current_user
-from ..core.razorpay_client import razorpay_client
-from ..core.config import settings
-from ..services.email import send_email
+from ..core.utils import deduct_credits, money
+from ..services.notifications import notify_order_confirmed, notify_payment_failed, notify_order_cancelled
+from ..services.payments import (
+    create_gateway_order, verify_signature, mark_order_paid, mark_order_failed,
+    refund_online_payment, handle_order_cancellation, MIN_ONLINE_AMOUNT_PAISE, to_paise,
+)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+CANCELLABLE_STATUSES = ["placed", "accepted"]
+
+
 async def get_db_settings():
     db_settings = await db.settings.find_one({}, {"_id": 0})
     if not db_settings:
-        db_settings = {
-            "razorpay_enabled": True,
-            "announcement_message": "",
-            "announcement_enabled": False
-        }
+        db_settings = {"razorpay_enabled": True, "announcement_message": "", "announcement_enabled": False}
     return db_settings
 
-async def calculate_order_total(items: List[CartItem], shipping_address: dict):
-    subtotal = 0
-    product_ids = [item.product_id for item in items]
-    products_cursor = db.products.find({"id": {"$in": product_ids}}, {"id": 1, "price": 1})
-    products_map = {p["id"]: p["price"] for p in await products_cursor.to_list(len(product_ids))}
-    
-    for item in items:
-        price = products_map.get(item.product_id, 0)
-        subtotal += price * item.quantity
-    
-    city = shipping_address.get("city", "").lower()
+
+def shipping_fee_for(subtotal: float, shipping_address: dict) -> float:
+    city = (shipping_address.get("city") or "").lower()
     is_bangalore = "bangalore" in city or "bengaluru" in city
     shipping_limit = 500 if is_bangalore else 1500
-    
-    shipping_fee = 0 if subtotal >= shipping_limit else 150
-    return subtotal + shipping_fee
+    return 0 if subtotal >= shipping_limit else 150
 
-async def send_order_notifications(order: Order, current_user: dict, populated_items: List[dict]):
-    # Send notification to admins
-    try:
-        admin_emails = os.environ.get('ADMIN_EMAILS', 'ved3dcreations@gmail.com,arjun569@gmail.com').split(',')
-        admin_order_html = f"""
-        <html>
-        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
-            <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
-                <h2 style="color: #8b5cf6;">New Order Received! 💰</h2>
-                <p>A new order has been placed by {current_user['name']} ({current_user['email']}).</p>
-                
-                <div style="background-color: #f5f5f5; padding: 20px; border-radius: 10px; margin: 20px 0;">
-                    <h3 style="margin-top: 0;">Order Details</h3>
-                    <p><strong>Order ID:</strong> {order.id.upper()}</p>
-                    <p><strong>Total Amount:</strong> ₹{order.total_amount:.2f}</p>
-                    <p><strong>Payment Method:</strong> {order.payment_method.upper()}</p>
-                    <p><strong>Payment Status:</strong> {order.payment_status}</p>
-                </div>
-                
-                {f'''
-                <div style="background-color: #fff4e5; padding: 20px; border-radius: 10px; margin: 20px 0; border: 1px solid #ffd599;">
-                    <h3 style="margin-top: 0; color: #b25e09;">⚠️ Customer Notes / Instructions</h3>
-                    {''.join([f'<p><strong>{item.get("product_name", "Product")}:</strong> {item.get("note")}</p>' for item in populated_items if item.get("note")])}
-                </div>
-                ''' if any(item.get("note") for item in populated_items) else ""}
-                
-                <div style="background-color: #f0f9ff; padding: 20px; border-radius: 10px; margin: 20px 0;">
-                    <h3 style="margin-top: 0;">Shipping Address</h3>
-                    <p>
-                        {order.shipping_address.get('fullName', 'N/A')}<br>
-                        {order.shipping_address.get('address', 'N/A')}<br>
-                        {order.shipping_address.get('city', 'N/A')}, {order.shipping_address.get('state', 'N/A')} - {order.shipping_address.get('pincode', 'N/A')}<br>
-                        Phone: {order.shipping_address.get('phone', 'N/A')}
-                    </p>
-                </div>
-                
-                <p style="margin-top: 30px;">
-                    <a href="https://ved3dcreations.com/admin/orders" style="background-color: #8b5cf6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px;">View in Admin Dashboard</a>
-                </p>
-            </div>
-        </body>
-        </html>
-        """
-        for admin_email in admin_emails:
-            await send_email(admin_email.strip(), f"New Order: {order.id[:8].upper()}", admin_order_html)
-    except Exception as e:
-        logger.error(f"Failed to send admin order notifications: {str(e)}")
 
-    # Send order confirmation email only for paid or COD orders
-    if order.payment_status in ["paid", "Cash on Delivery"]:
-        try:
-            order_html = f"""
-            <html>
-            <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
-                <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
-                    <h2 style="color: #8b5cf6;">Order Confirmation 🎉</h2>
-                    <p>Hi {current_user['name']},</p>
-                    <p>Thank you for your order! We've received your order and will process it shortly.</p>
-                    
-                    <div style="background-color: #f5f5f5; padding: 20px; border-radius: 10px; margin: 20px 0;">
-                        <h3 style="margin-top: 0;">Order Details</h3>
-                        <p><strong>Order ID:</strong> {order.id[:8].upper()}</p>
-                        <p><strong>Total Amount:</strong> ₹{order.total_amount:.2f}</p>
-                        <p><strong>Payment Method:</strong> {order.payment_method.upper()}</p>
-                        <p><strong>Items:</strong> {len(order.items)} item(s)</p>
-                    </div>
-                    
-                    <div style="background-color: #f0f9ff; padding: 20px; border-radius: 10px; margin: 20px 0;">
-                        <h3 style="margin-top: 0;">Shipping Address</h3>
-                        <p>
-                            {order.shipping_address['fullName']}<br>
-                            {order.shipping_address['address']}<br>
-                            {order.shipping_address['city']}, {order.shipping_address['state']} - {order.shipping_address['pincode']}<br>
-                            Phone: {order.shipping_address['phone']}
-                        </p>
-                    </div>
-                    
-                    <p>We'll send you another email when your order ships.</p>
-                    
-                    <p style="margin-top: 30px; color: #666; font-size: 14px;">
-                        Questions? Contact us:<br>
-                        📧 ved3dcreations@gmail.com<br>
-                        📞 8553552031 / 9148452031
-                    </p>
-                </div>
-            </body>
-            </html>
-            """
-            await send_email(current_user["email"], f"Order Confirmation - Ved3dCreations #{order.id[:8].upper()}", order_html)
-        except Exception as e:
-            logger.error(f"Failed to send user order confirmation: {str(e)}")
+async def calculate_order_total(items: List[CartItem], shipping_address: dict) -> float:
+    """Server-side price calculation. Every product must exist; quantities are validated by the schema."""
+    product_ids = list({item.product_id for item in items})
+    products = await db.products.find({"id": {"$in": product_ids}}, {"_id": 0, "id": 1, "price": 1}).to_list(len(product_ids))
+    prices = {p["id"]: float(p["price"]) for p in products}
+    missing = [pid for pid in product_ids if pid not in prices]
+    if missing:
+        raise HTTPException(status_code=400, detail="Some products in your cart are no longer available")
+    subtotal = sum(prices[item.product_id] * item.quantity for item in items)
+    return money(subtotal + shipping_fee_for(subtotal, shipping_address))
 
-@router.post("/create-razorpay-order")
-async def create_razor_order(amount_data: dict, current_user: dict = Depends(get_current_user)):
-    db_settings = await get_db_settings()
-    if not db_settings.get("razorpay_enabled", True):
-        raise HTTPException(status_code=400, detail="Razorpay is currently disabled")
-    
-    amount = amount_data.get("amount")
-    credits_used = float(amount_data.get("credits_used", 0) or 0)
-    if "items" in amount_data and "shipping_address" in amount_data:
-        items = [CartItem(**item) if isinstance(item, dict) else item for item in amount_data["items"]]
-        calculated_amount = await calculate_order_total(items, amount_data["shipping_address"])
-        amount = max(calculated_amount - credits_used, 0)
-    elif amount is None:
-        raise HTTPException(status_code=400, detail="Amount is required")
-
-    amount_paise = int(amount * 100)
-    
-    try:
-        razor_order = razorpay_client.order.create({
-            "amount": amount_paise,
-            "currency": "INR",
-            "payment_capture": 1
-        })
-        return razor_order
-    except Exception as e:
-        logger.error(f"Failed to create Razorpay order: {str(e)}")
-        raise HTTPException(status_code=500, detail="Failed to create payment order")
 
 @router.post("")
 async def create_order(order_data: OrderCreate, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
-    calculated_total = await calculate_order_total(order_data.items, order_data.shipping_address)
-    
-    # Verify credits
-    credits_used = order_data.credits_used
-    if credits_used > 0:
-        available_credits = current_user.get("credits", 0)
-        if credits_used > available_credits:
-            raise HTTPException(status_code=400, detail="Insufficient credits")
-        if credits_used > calculated_total:
-            credits_used = calculated_total
-        
-        # Deduct credits from user immediately
-        await db.users.update_one(
-            {"id": current_user["id"]},
-            {"$inc": {"credits": -credits_used}}
-        )
-    
-    final_total = calculated_total - credits_used
-    
+    shipping_address = order_data.shipping_address.model_dump()
+
+    if order_data.payment_method == "razorpay":
+        db_settings = await get_db_settings()
+        if not db_settings.get("razorpay_enabled", True):
+            raise HTTPException(status_code=400, detail="Online payment is currently disabled")
+
+    calculated_total = await calculate_order_total(order_data.items, shipping_address)
+    credits_used = money(min(order_data.credits_used, calculated_total))
+    final_total = money(calculated_total - credits_used)
+
+    if order_data.payment_method == "razorpay" and 0 < to_paise(final_total) < MIN_ONLINE_AMOUNT_PAISE:
+        raise HTTPException(status_code=400, detail="Amount is too small for online payment. Use more credits or choose Cash on Delivery.")
+
+    # Atomic: only succeeds if the balance covers it, so parallel requests can't double-spend.
+    if credits_used > 0 and not await deduct_credits(current_user["id"], credits_used):
+        raise HTTPException(status_code=400, detail="Insufficient credits")
+
     if order_data.payment_method == "cod":
         payment_status = "Cash on Delivery"
-    elif order_data.payment_method == "razorpay":
-        payment_status = "pending"
+    elif final_total == 0:
+        payment_status = "paid"  # fully covered by credits
     else:
         payment_status = "pending"
 
@@ -193,226 +75,140 @@ async def create_order(order_data: OrderCreate, background_tasks: BackgroundTask
         user_id=current_user["id"],
         items=order_data.items,
         total_amount=final_total,
-        shipping_address=order_data.shipping_address,
+        shipping_address=shipping_address,
         payment_method=order_data.payment_method,
-        razorpay_payment_id=order_data.razorpay_payment_id,
-        razorpay_order_id=order_data.razorpay_order_id,
         payment_status=payment_status,
-        credits_used=credits_used
+        credits_used=credits_used,
     )
-    
     doc = order.model_dump()
     doc["created_at"] = doc["created_at"].isoformat()
-    await db.orders.insert_one(doc)
+    try:
+        await db.orders.insert_one(doc)
+    except Exception:
+        if credits_used > 0:
+            await db.users.update_one({"id": current_user["id"]}, {"$inc": {"credits": credits_used}})
+        raise
     await db.carts.delete_one({"user_id": current_user["id"]})
-    
-    populated_items = []
-    for item in order.items:
-        item_dict = item.model_dump()
-        product = await db.products.find_one({"id": item.product_id}, {"_id": 0, "name": 1})
-        if product:
-            item_dict["product_name"] = product.get("name")
-        populated_items.append(item_dict)
 
-    background_tasks.add_task(send_order_notifications, order, current_user, populated_items)
+    if payment_status in ("Cash on Delivery", "paid"):
+        doc.pop("_id", None)
+        background_tasks.add_task(notify_order_confirmed, doc, current_user)
     return order
 
+
+@router.post("/create-razorpay-order")
+async def create_razor_order(body: RazorpayOrderRequest, current_user: dict = Depends(get_current_user)):
+    """Create the Razorpay order for an existing pending order. The amount always comes
+    from the stored order, never from the client."""
+    db_settings = await get_db_settings()
+    if not db_settings.get("razorpay_enabled", True):
+        raise HTTPException(status_code=400, detail="Online payment is currently disabled")
+
+    base_query = {"user_id": current_user["id"], "payment_method": "razorpay", "payment_status": "pending"}
+    if body.order_id:
+        order = await db.orders.find_one({**base_query, "id": body.order_id}, {"_id": 0})
+    else:
+        # Older clients don't send order_id: use the order they just created.
+        recent = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()
+        order = await db.orders.find_one(
+            {**base_query, "razorpay_order_id": None, "created_at": {"$gte": recent}},
+            {"_id": 0},
+            sort=[("created_at", -1)],
+        )
+    if not order:
+        raise HTTPException(status_code=404, detail="No pending order found for payment")
+
+    try:
+        rzp_order_id = await create_gateway_order(order)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Failed to create Razorpay order: {e}")
+        raise HTTPException(status_code=500, detail="Failed to create payment order")
+
+    return {"id": rzp_order_id, "amount": to_paise(order["total_amount"]), "currency": "INR", "order_id": order["id"]}
+
+
 @router.put("/{order_id}/payment")
-async def update_payment_status(order_id: str, payment_data: dict, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
-    payment_status = payment_data.get("payment_status")
-    if payment_status not in ["pending", "paid", "payment failed", "Cash on Delivery"]:
-        raise HTTPException(status_code=400, detail="Invalid payment status")
-    
+async def update_payment_status(order_id: str, payment_data: PaymentUpdate, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
     order = await db.orders.find_one({"id": order_id, "user_id": current_user["id"]}, {"_id": 0})
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
 
-    if payment_status == "paid" and order.get("payment_method") == "razorpay":
-        razorpay_payment_id = payment_data.get("razorpay_payment_id")
-        razorpay_order_id = payment_data.get("razorpay_order_id")
-        razorpay_signature = payment_data.get("razorpay_signature")
-        
-        if not all([razorpay_payment_id, razorpay_order_id, razorpay_signature]):
-            raise HTTPException(status_code=400, detail="Missing Razorpay payment details or signature")
-        
-        if razorpay_signature:
-            try:
-                razorpay_client.utility.verify_payment_signature({
-                    'razorpay_order_id': razorpay_order_id,
-                    'razorpay_payment_id': razorpay_payment_id,
-                    'razorpay_signature': razorpay_signature
-                })
-            except Exception as e:
-                logger.error(f"Razorpay signature verification failed for order {order_id}: {str(e)}")
-                raise HTTPException(status_code=400, detail="Payment verification failed")
+    if payment_data.payment_status == "payment failed":
+        failed = await mark_order_failed(order_id)
+        if failed:
+            background_tasks.add_task(notify_payment_failed, failed, current_user, "Payment was not completed or failed at the gateway.")
+        return {"message": "Payment status updated successfully"}
 
-    update_fields = {"payment_status": payment_status}
-    for key in ["razorpay_payment_id", "razorpay_order_id", "razorpay_signature"]:
-        if key in payment_data:
-            update_fields[key] = payment_data[key]
-        
-    await db.orders.update_one({"id": order_id}, {"$set": update_fields})
-    
-    # Process referral reward if payment is successful and order is already delivered
-    if payment_status in ["paid", "Cash on Delivery"]:
-        updated_order = await db.orders.find_one({"id": order_id}, {"_id": 0})
-        from ..core.utils import process_referral_reward
-        await process_referral_reward(updated_order)
-    
-    if payment_status == "paid" and order.get("payment_status") != "paid":
-        order_html = f"""
-        <html>
-        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
-            <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
-                <h2 style="color: #8b5cf6;">Order Confirmation 🎉</h2>
-                <p>Hi {current_user['name']},</p>
-                <p>Thank you for your order! We've received your payment and will process your order shortly.</p>
-                
-                <div style="background-color: #f5f5f5; padding: 20px; border-radius: 10px; margin: 20px 0;">
-                    <h3 style="margin-top: 0;">Order Details</h3>
-                    <p><strong>Order ID:</strong> {order['id'][:8].upper()}</p>
-                    <p><strong>Total Amount:</strong> ₹{order['total_amount']:.2f}</p>
-                    <p><strong>Payment Method:</strong> {order['payment_method'].upper()}</p>
-                    <p><strong>Items:</strong> {len(order['items'])} item(s)</p>
-                </div>
-                
-                <div style="background-color: #f0f9ff; padding: 20px; border-radius: 10px; margin: 20px 0;">
-                    <h3 style="margin-top: 0;">Shipping Address</h3>
-                    <p>
-                        {order['shipping_address']['fullName']}<br>
-                        {order['shipping_address']['address']}<br>
-                        {order['shipping_address']['city']}, {order['shipping_address']['state']} - {order['shipping_address']['pincode']}<br>
-                        Phone: {order['shipping_address']['phone']}
-                    </p>
-                </div>
-                
-                <p>We'll send you another email when your order ships.</p>
-                
-                <p style="margin-top: 30px; color: #666; font-size: 14px;">
-                    Questions? Contact us:<br>
-                    📧 ved3dcreations@gmail.com<br>
-                    📞 8553552031 / 9148452031
-                </p>
-            </div>
-        </body>
-        </html>
-        """
-        background_tasks.add_task(send_email, current_user["email"], f"Order Confirmation - Ved3dCreations #{order['id'][:8].upper()}", order_html)
-    
-    elif payment_status == "payment failed" and order.get("payment_status") == "pending":
-        # Refund credits if any were used
-        credits_used = order.get("credits_used", 0)
-        if credits_used > 0:
-            await db.users.update_one(
-                {"id": current_user["id"]},
-                {"$inc": {"credits": credits_used}}
-            )
-            logger.info(f"Refunded {credits_used} credits to user {current_user['id']} for failed order {order_id}")
+    # payment_status == "paid": only a verified Razorpay payment for THIS order counts.
+    if order.get("payment_method") != "razorpay":
+        raise HTTPException(status_code=400, detail="This order is not an online payment")
+    payment_id = payment_data.razorpay_payment_id
+    rzp_order_id = payment_data.razorpay_order_id
+    signature = payment_data.razorpay_signature
+    if not (payment_id and rzp_order_id and signature):
+        raise HTTPException(status_code=400, detail="Missing Razorpay payment details or signature")
+    if not order.get("razorpay_order_id") or rzp_order_id != order["razorpay_order_id"]:
+        raise HTTPException(status_code=400, detail="Payment does not belong to this order")
+    if not verify_signature(rzp_order_id, payment_id, signature):
+        logger.error(f"Razorpay signature verification failed for order {order_id}")
+        raise HTTPException(status_code=400, detail="Payment verification failed")
+    reused = await db.orders.find_one({"razorpay_payment_id": payment_id, "id": {"$ne": order_id}}, {"_id": 1})
+    if reused:
+        raise HTTPException(status_code=400, detail="Payment already used for another order")
 
-        failure_html = f"""
-        <html>
-        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
-            <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
-                <h2 style="color: #ef4444;">Payment Failed ❌</h2>
-                <p>Hi {current_user['name']},</p>
-                <p>We noticed that your payment for order #{order['id'][:8].upper()} was not successful or was cancelled.</p>
-                
-                <div style="background-color: #fef2f2; padding: 20px; border-radius: 10px; margin: 20px 0; border-left: 4px solid #ef4444;">
-                    <p><strong>Order ID:</strong> {order['id'][:8].upper()}</p>
-                    <p><strong>Amount:</strong> ₹{order['total_amount']:.2f}</p>
-                    <p><strong>Reason:</strong> Payment was not completed or failed at the gateway.</p>
-                </div>
-                
-                <p>Don't worry! Your items are still in your cart, or you can try paying again from your orders page.</p>
-                
-                <p style="margin-top: 30px;">
-                    <a href="https://ved3dcreations.com/orders" style="background-color: #8b5cf6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px;">Go to My Orders</a>
-                </p>
-                
-                <p style="margin-top: 30px; color: #666; font-size: 14px;">
-                    Need help? Contact us:<br>
-                    📧 ved3dcreations@gmail.com<br>
-                    📞 8553552031 / 9148452031
-                </p>
-            </div>
-        </body>
-        </html>
-        """
-        background_tasks.add_task(send_email, current_user["email"], f"Payment Failed - Ved3dCreations #{order['id'][:8].upper()}", failure_html)
-        
+    paid = await mark_order_paid(order_id, payment_id, signature)
+    if paid:
+        if paid.get("order_status") == "cancelled":
+            # Paid after the customer cancelled: give the money back.
+            await refund_online_payment(paid)
+        else:
+            background_tasks.add_task(notify_order_confirmed, paid, current_user)
     return {"message": "Payment status updated successfully"}
+
 
 @router.get("")
 async def get_user_orders(current_user: dict = Depends(get_current_user)):
-    orders = await db.orders.find({"user_id": current_user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    orders = await db.orders.find({"user_id": current_user["id"]}, {"_id": 0, "razorpay_signature": 0}).sort("created_at", -1).to_list(100)
     for order in orders:
         if isinstance(order.get("created_at"), str):
             order["created_at"] = datetime.fromisoformat(order["created_at"])
     return orders
 
+
 @router.get("/{order_id}")
 async def get_order_details(order_id: str, current_user: dict = Depends(get_current_user)):
-    order = await db.orders.find_one({"id": order_id, "user_id": current_user["id"]}, {"_id": 0})
+    order = await db.orders.find_one({"id": order_id, "user_id": current_user["id"]}, {"_id": 0, "razorpay_signature": 0})
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
-    
     if isinstance(order.get("created_at"), str):
         order["created_at"] = datetime.fromisoformat(order["created_at"])
-        
-    # Populate products info
-    populated_items = []
+
+    product_ids = [item["product_id"] for item in order.get("items", [])]
+    products = await db.products.find({"id": {"$in": product_ids}}, {"_id": 0, "id": 1, "name": 1, "images": 1, "price": 1, "slug": 1}).to_list(len(product_ids) or 1)
+    by_id = {p["id"]: p for p in products}
     for item in order.get("items", []):
-        product = await db.products.find_one({"id": item["product_id"]}, {"_id": 0, "name": 1, "images": 1, "price": 1, "slug": 1})
+        product = by_id.get(item["product_id"])
         if product:
-            item.update(product)
-        populated_items.append(item)
-    
-    order["items"] = populated_items
+            item.update({k: v for k, v in product.items() if k != "id"})
     return order
 
+
 @router.post("/{order_id}/cancel")
-async def cancel_order(order_id: str, current_user: dict = Depends(get_current_user)):
-    order = await db.orders.find_one({"id": order_id, "user_id": current_user["id"]}, {"_id": 0})
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
-    
-    if order["order_status"] not in ["placed", "accepted"]:
+async def cancel_order(order_id: str, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
+    # Atomic: only one request can move the order to cancelled.
+    result = await db.orders.update_one(
+        {"id": order_id, "user_id": current_user["id"], "order_status": {"$in": CANCELLABLE_STATUSES}},
+        {"$set": {"order_status": "cancelled"}},
+    )
+    if result.modified_count == 0:
+        order = await db.orders.find_one({"id": order_id, "user_id": current_user["id"]}, {"_id": 0, "order_status": 1})
+        if not order:
+            raise HTTPException(status_code=404, detail="Order not found")
         raise HTTPException(status_code=400, detail=f"Order cannot be cancelled in {order['order_status']} state")
-    
-    await db.orders.update_one({"id": order_id}, {"$set": {"order_status": "cancelled"}})
-    
-    # Send cancellation email
-    try:
-        user = await db.users.find_one({"id": order["user_id"]}, {"_id": 0})
-        if user and user.get("email"):
-            refund_info = ""
-            if order.get("payment_method") == "razorpay" and order.get("payment_status") == "paid":
-                refund_info = """
-                <div style="background-color: #fef2f2; padding: 20px; border-radius: 10px; margin: 20px 0; border-left: 4px solid #ef4444;">
-                    <h3 style="margin-top: 0; color: #991b1b;">Refund Information</h3>
-                    <p>Since this was an online payment, your refund will be processed within <strong>4-7 business days</strong>.</p>
-                </div>
-                """
-            
-            cancel_html = f"""
-            <html>
-            <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
-                <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
-                    <h2 style="color: #ef4444;">Order Cancelled ❌</h2>
-                    <p>Hi {user.get('name', 'Customer')},</p>
-                    <p>Your order has been cancelled successfully.</p>
-                    <div style="background-color: #f5f5f5; padding: 20px; border-radius: 10px; margin: 20px 0;">
-                        <p><strong>Order ID:</strong> {order['id'][:8].upper()}</p>
-                        <p><strong>Status:</strong> <span style="color: #ef4444; font-weight: bold;">CANCELLED</span></p>
-                    </div>
-                    {refund_info}
-                    <p style="margin-top: 30px; color: #666; font-size: 14px;">Questions? Contact us: ved3dcreations@gmail.com</p>
-                </div>
-            </body>
-            </html>
-            """
-            await send_email(user["email"], "Order Cancelled - Ved3dCreations", cancel_html)
-    except Exception as e:
-        logger.error(f"Failed to send cancellation email: {str(e)}")
-    
-    return {"message": "Order cancelled successfully"}
+
+    order = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    outcome = await handle_order_cancellation(order)
+    background_tasks.add_task(notify_order_cancelled, order, current_user, outcome["refund_status"], outcome["credits_refunded"])
+    return {"message": "Order cancelled successfully", **outcome}

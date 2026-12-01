@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/sitemap.xml",
+      "destination": "https://ved3dcreations.onrender.com/api/sitemap.xml"
+    },
+    {
       "source": "/((?!api|sitemap\\.xml|robots\\.txt).*)",
       "destination": "/index.html"
     }

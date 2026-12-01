@@ -84,8 +84,11 @@ async def get_my_history(user: dict = Depends(get_current_user)):
     return history
 
 @router.get("/sessions/{session_id}", response_model=ChatSession)
-async def get_session(session_id: str):
-    session = await db.chat_sessions.find_one({"id": session_id})
+async def get_session(session_id: str, user: dict = Depends(get_current_user)):
+    query = {"id": session_id}
+    if not user.get("is_admin"):
+        query["user_id"] = user["id"]  # customers can only read their own chats
+    session = await db.chat_sessions.find_one(query)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     return session

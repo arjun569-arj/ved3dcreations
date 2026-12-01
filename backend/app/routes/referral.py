@@ -1,13 +1,17 @@
 from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks
-from ..models.schemas import Referral, EncashmentRequest
+from pymongo import ReturnDocument
+from ..models.schemas import Referral, EncashmentRequest, ReferralSendRequest
 from ..core.security import get_current_user
 from ..core.database import db
-from ..services.email import send_email
-from datetime import datetime, timezone
+from ..services.email import send_email, esc
+from datetime import datetime, timezone, timedelta
 import os
 import uuid
 
 router = APIRouter()
+
+MIN_ENCASH_CREDITS = 1000
+MAX_REFERRALS_PER_DAY = 20
 
 async def get_store_settings():
     settings = await db.settings.find_one({}, {"_id": 0})
@@ -16,14 +20,19 @@ async def get_store_settings():
     return settings
 
 @router.post("/send")
-async def send_referral(data: dict, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
+async def send_referral(data: ReferralSendRequest, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
     settings = await get_store_settings()
     if not settings.get("referral_enabled", True):
         raise HTTPException(status_code=400, detail="Referral program is currently disabled")
 
-    email = data.get("email")
-    if not email:
-        raise HTTPException(status_code=400, detail="Email is required")
+    email = data.email.lower()
+    if email == current_user["email"]:
+        raise HTTPException(status_code=400, detail="You can't refer yourself")
+
+    since = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    sent_today = await db.referrals.count_documents({"referrer_id": current_user["id"], "created_at": {"$gte": since}})
+    if sent_today >= MAX_REFERRALS_PER_DAY:
+        raise HTTPException(status_code=429, detail=f"You can send up to {MAX_REFERRALS_PER_DAY} invitations per day")
     
     # Check if already referred or already a user
     existing_user = await db.users.find_one({"email": email.lower()})
@@ -59,7 +68,7 @@ async def send_referral(data: dict, background_tasks: BackgroundTasks, current_u
         <div style="max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
             <h2 style="color: #8b5cf6; text-align: center;">You've Been Invited! 🎁</h2>
             <p>Hi there,</p>
-            <p><strong>{current_user['name']}</strong> has invited you to join <strong>Ved3dCreations</strong>!</p>
+            <p><strong>{esc(current_user['name'])}</strong> has invited you to join <strong>Ved3dCreations</strong>!</p>
             <p>Join us to explore amazing 3D printed products. Use the link below to register and start your journey.</p>
             <div style="text-align: center; margin: 30px 0;">
                 <a href="{referral_link}" style="background-color: #8b5cf6; color: white; padding: 14px 28px; text-decoration: none; border-radius: 25px; font-weight: bold; display: inline-block;">Join Ved3dCreations</a>
@@ -74,7 +83,7 @@ async def send_referral(data: dict, background_tasks: BackgroundTasks, current_u
     </body>
     </html>
     """
-    background_tasks.add_task(send_email, email, f"{current_user['name']} invited you to Ved3dCreations!", referral_html)
+    background_tasks.add_task(send_email, email, f"{current_user['name'][:60]} invited you to Ved3dCreations!", referral_html)
     
     return {"message": "Referral sent successfully"}
 
@@ -117,10 +126,6 @@ async def request_encashment(background_tasks: BackgroundTasks, current_user: di
     if not settings.get("referral_enabled", True):
         raise HTTPException(status_code=400, detail="Referral program is currently disabled")
 
-    credits = current_user.get("credits", 0)
-    if credits < 1000:
-        raise HTTPException(status_code=400, detail="Minimum 1000 credits required for encashment")
-    
     existing_request = await db.encashment_requests.find_one({
         "user_id": current_user["id"],
         "status": "pending"
@@ -128,11 +133,17 @@ async def request_encashment(background_tasks: BackgroundTasks, current_user: di
     if existing_request:
         raise HTTPException(status_code=400, detail="You already have a pending encashment request")
     
-    # Deduct credits immediately and lock them
-    await db.users.update_one(
-        {"id": current_user["id"]},
-        {"$inc": {"credits": -float(credits)}}
+    # Atomically take the whole balance. A parallel request finds the balance
+    # already at 0 and fails, so credits can't be encashed twice.
+    before = await db.users.find_one_and_update(
+        {"id": current_user["id"], "credits": {"$gte": MIN_ENCASH_CREDITS}},
+        {"$set": {"credits": 0.0}},
+        projection={"_id": 0, "credits": 1},
+        return_document=ReturnDocument.BEFORE,
     )
+    if not before:
+        raise HTTPException(status_code=400, detail=f"Minimum {MIN_ENCASH_CREDITS} credits required for encashment")
+    credits = round(float(before["credits"]), 2)
     
     request = EncashmentRequest(
         user_id=current_user["id"],
@@ -150,7 +161,7 @@ async def request_encashment(background_tasks: BackgroundTasks, current_user: di
     <html>
     <body>
         <h2 style="color: #8b5cf6;">New Encashment Request</h2>
-        <p><strong>User:</strong> {current_user['name']} ({current_user['email']})</p>
+        <p><strong>User:</strong> {esc(current_user['name'])} ({esc(current_user['email'])})</p>
         <p><strong>Amount:</strong> {credits} credits</p>
         <p><strong>Date:</strong> {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')} UTC</p>
         <p>Please review this request in the admin dashboard.</p>

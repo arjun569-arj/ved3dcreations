@@ -61,7 +61,7 @@ export default function Cart() {
     const token = sessionStorage.getItem('token');
     if (!token) return;
     try {
-      const response = await axios.get(`${API}/profile`, {
+      const response = await axios.get(`${API}/auth/profile`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setUserProfile(response.data);
