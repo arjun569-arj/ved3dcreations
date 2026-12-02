@@ -688,6 +688,11 @@ export default function Orders() {
 
               <div className="pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-6">
                 <div>
+                  {selectedOrder.discount_amount > 0 && (
+                    <p className="text-xs text-accent mb-1" data-testid="order-coupon">
+                      Coupon {selectedOrder.coupon_code}: −₹{selectedOrder.discount_amount.toFixed(2)}
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
                     Total Paid
                   </p>

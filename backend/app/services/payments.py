@@ -8,6 +8,7 @@ from ..core.database import db
 from ..core.razorpay_client import razorpay_client
 from ..core.utils import refund_order_credits, reclaim_order_credits, reverse_referral_reward, money
 from .notifications import notify_admins_refund_failed
+from . import coupons
 
 logger = logging.getLogger(__name__)
 
@@ -72,8 +73,9 @@ async def mark_order_paid(order_id: str, payment_id: str, signature: Optional[st
     if not before:
         return None
     if before.get("payment_status") == "payment failed":
-        # Credits were returned when it failed; take them back now that it's paid.
+        # Credits and the coupon use were returned when it failed; take them back now that it's paid.
         await reclaim_order_credits(order_id)
+        await coupons.reclaim(order_id)
     before.update(fields)
     return before
 
@@ -89,6 +91,7 @@ async def mark_order_failed(order_id: str) -> Optional[dict]:
     if not before:
         return None
     await refund_order_credits(order_id)
+    await coupons.release(order_id)
     before["payment_status"] = "payment failed"
     return before
 
@@ -142,6 +145,7 @@ async def refund_online_payment(order: dict) -> Optional[str]:
 async def handle_order_cancellation(order: dict) -> dict:
     """Side effects after an order is cancelled: credits, online refund, referral reversal."""
     credits_refunded = await refund_order_credits(order["id"])
+    await coupons.release(order["id"])
     refund_status = await refund_online_payment(order)
     await reverse_referral_reward(order)
     return {"credits_refunded": credits_refunded, "refund_status": refund_status}

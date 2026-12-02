@@ -16,6 +16,7 @@ DEFAULT_LIMITS: Dict[str, Tuple[int, int]] = {
     "/api/referral/send": (10, 300),
     "/api/orders/create-razorpay-order": (20, 60),
     "/api/designs": (20, 300),
+    "/api/coupons/validate": (20, 60),  # stops guessing codes
 }
 
 

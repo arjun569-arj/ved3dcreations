@@ -175,6 +175,8 @@ async def update_order_status(order_id: str, status_data: dict):
         raise HTTPException(status_code=404, detail="Order not found")
     
     update_fields = {"order_status": order_status}
+    if order_status == "delivered" and order.get("order_status") != "delivered":
+        update_fields["delivered_at"] = datetime.now(timezone.utc).isoformat()
     for field in ["tracking_number", "courier_service", "delivery_timeframe"]:
         if field in status_data and status_data[field] is not None:
             update_fields[field] = str(status_data[field])[:200]

@@ -71,7 +71,8 @@ class Settings:
         self.MAX_DESIGN_UPLOAD_MB = int(os.environ.get('MAX_DESIGN_UPLOAD_MB', '40'))
 
         # Sitemap settings
-        self.BASE_URL = os.environ.get('BASE_URL', 'https://ved3dcreations.com')
+        # Canonical shop address (the bare domain redirects here)
+        self.BASE_URL = os.environ.get('BASE_URL', 'https://www.ved3dcreations.com')
         
         # Rate limit settings
         self.RATE_LIMIT_MAX_REQUESTS = 10

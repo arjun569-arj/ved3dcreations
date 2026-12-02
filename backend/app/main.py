@@ -12,10 +12,10 @@ import cloudinary
 from .core.config import settings
 from .core.database import db, client
 from .core.middleware import RateLimitMiddleware
-from .core.tasks import cleanup_pending_orders
+from .core.tasks import cleanup_pending_orders, customer_emails_loop
 from .core.security import hash_password
 from .models.schemas import User
-from .routes import auth, products, cart, orders, admin, core, chat, referral, designs
+from .routes import auth, products, cart, orders, admin, core, chat, referral, designs, coupons
 
 # Configure logging
 logging.basicConfig(
@@ -82,6 +82,8 @@ app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
 app.include_router(referral.router, prefix="/api/referral", tags=["referral"])
 app.include_router(designs.router, prefix="/api/designs", tags=["designs"])
 app.include_router(designs.admin_router, prefix="/api/admin/designs", tags=["designs"])
+app.include_router(coupons.router, prefix="/api/coupons", tags=["coupons"])
+app.include_router(coupons.admin_router, prefix="/api/admin/coupons", tags=["coupons"])
 
 async def startup():
     # Create DB Indexes for performance and cost minimization
@@ -106,6 +108,10 @@ async def startup():
         await db.password_reset_tokens.create_index("token")
         await db.custom_designs.create_index("id", unique=True)
         await db.custom_designs.create_index("user_id")
+        await db.coupons.create_index("code", unique=True)
+        await db.coupons.create_index("id", unique=True)
+        await db.coupon_redemptions.create_index([("coupon_id", 1), ("user_id", 1)])
+        await db.coupon_redemptions.create_index("order_id")
         
         await db.carts.create_index("user_id", unique=True)
         
@@ -117,6 +123,7 @@ async def startup():
 
     # Background tasks
     asyncio.create_task(cleanup_pending_orders())
+    asyncio.create_task(customer_emails_loop())
     
     # Optional admin bootstrap. Create only when explicit credentials are provided.
     admin_email = os.environ.get("DEFAULT_ADMIN_EMAIL")

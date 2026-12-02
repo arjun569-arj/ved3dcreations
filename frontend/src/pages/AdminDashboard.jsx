@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Users, ShoppingBag, Package, IndianRupee, ArrowRight, Image as ImageIcon, Settings, LayoutGrid, BarChart3, MessageCircle, CreditCard } from 'lucide-react';
+import { Users, ShoppingBag, Package, IndianRupee, ArrowRight, Image as ImageIcon, Settings, LayoutGrid, BarChart3, MessageCircle, CreditCard, Tag } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Skeleton } from '../components/ui/skeleton';
 import { adminApi } from '../lib/api';
@@ -192,6 +192,19 @@ export default function AdminDashboard() {
                 <CreditCard className="h-12 w-12 text-pink-500 mb-4" />
                 <h3 className="text-2xl font-semibold mb-2 group-hover:text-primary transition-colors duration-300">Encashment Requests</h3>
                 <p className="text-muted-foreground">Review and approve credit encashment requests</p>
+              </motion.div>
+            </Link>
+
+            <Link to="/admin/coupons" data-testid="manage-coupons-link">
+              <motion.div
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.35 }}
+                className="glass-morphic rounded-2xl p-8 hover:border-primary/30 transition-all duration-300 group h-full"
+              >
+                <Tag className="h-12 w-12 text-amber-400 mb-4" />
+                <h3 className="text-2xl font-semibold mb-2 group-hover:text-primary transition-colors duration-300">Coupons</h3>
+                <p className="text-muted-foreground">Create discount codes and shareable promo links</p>
               </motion.div>
             </Link>
           </div>

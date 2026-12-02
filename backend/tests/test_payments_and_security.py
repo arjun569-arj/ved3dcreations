@@ -24,6 +24,7 @@ DB_MODULES = [
     "app.routes.auth", "app.routes.orders", "app.routes.cart", "app.routes.admin",
     "app.routes.referral", "app.routes.chat", "app.routes.core", "app.routes.products",
     "app.services.designs", "app.routes.designs",
+    "app.services.coupons", "app.routes.coupons",
 ]
 
 
@@ -73,7 +74,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(importlib.import_module("app.services.email"), "_send_sync",
                         lambda to, subject, html: sent.append({"to": to, "subject": subject, "html": html}))
 
-    from app.routes import auth, orders, cart, admin, referral, chat, core, products, designs
+    from app.routes import auth, orders, cart, admin, referral, chat, core, products, designs, coupons
     from app.core.config import settings as app_settings
     monkeypatch.setattr(app_settings, "DESIGN_STORAGE_DIR", str(tmp_path / "designs"))
     app = FastAPI()
@@ -88,6 +89,8 @@ def env(monkeypatch, tmp_path):
     app.include_router(referral.router, prefix="/api/referral")
     app.include_router(designs.router, prefix="/api/designs")
     app.include_router(designs.admin_router, prefix="/api/admin/designs")
+    app.include_router(coupons.router, prefix="/api/coupons")
+    app.include_router(coupons.admin_router, prefix="/api/admin/coupons")
 
     run = lambda coro: asyncio.run(coro)
     run(db.products.insert_many([

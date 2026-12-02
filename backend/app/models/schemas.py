@@ -183,6 +183,40 @@ class OrderCreate(BaseModel):
     shipping_address: ShippingAddress
     credits_used: float = Field(default=0.0, ge=0)
     referral_code_used: Optional[str] = Field(default=None, max_length=32)
+    coupon_code: Optional[str] = Field(default=None, max_length=32)
+
+
+class CouponValidateRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    code: str = Field(min_length=1, max_length=32)
+    items: List[CartItem] = Field(min_length=1, max_length=50)
+
+
+class CouponIn(BaseModel):
+    """Admin create/update payload."""
+    model_config = ConfigDict(extra="ignore")
+    code: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    description: str = Field(default="", max_length=200)
+    kind: Literal["percent", "flat"]
+    value: float = Field(gt=0)
+    min_order: float = Field(default=0, ge=0)
+    max_discount: Optional[float] = Field(default=None, gt=0)
+    first_order_only: bool = False
+    per_user_limit: int = Field(default=1, ge=1, le=100)
+    usage_limit: Optional[int] = Field(default=None, ge=1)
+    expires_at: Optional[str] = None  # ISO date/datetime, e.g. 2026-12-31
+    active: bool = True
+
+    @field_validator("code")
+    @classmethod
+    def upper_code(cls, v: str) -> str:
+        return v.strip().upper()
+
+    @model_validator(mode="after")
+    def sane_percent(self):
+        if self.kind == "percent" and self.value > 90:
+            raise ValueError("Percentage discount can be at most 90%")
+        return self
 
 
 class RazorpayOrderRequest(BaseModel):
@@ -214,6 +248,10 @@ class Order(BaseModel):
     razorpay_order_id: Optional[str] = None
     credits_used: float = 0.0
     credits_refunded: bool = False
+    subtotal: Optional[float] = None
+    shipping_fee: Optional[float] = None
+    coupon_code: Optional[str] = None
+    discount_amount: float = 0.0
     referral_code_used: Optional[str] = None
     referral_reward_processed: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

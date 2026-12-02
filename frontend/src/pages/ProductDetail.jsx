@@ -2,7 +2,10 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import TiltCard from '../components/TiltCard';
-import { ShoppingCart, Play, Package, Check, Star, User, Plus, Minus, FileText } from 'lucide-react';
+import { trackViewItem, trackAddToCart } from '../lib/analytics';
+import SEO from '../components/SEO';
+import { deliveryWindow } from '../lib/delivery';
+import { ShoppingCart, Play, Package, Check, Star, User, Plus, Minus, FileText, Truck } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Textarea } from '../components/ui/textarea';
 import { Label } from '../components/ui/label';
@@ -111,11 +114,16 @@ export default function ProductDetail() {
     fetchReviews();
   }, [fetchProduct, fetchReviews]);
 
+  useEffect(() => {
+    if (product) trackViewItem(product);
+  }, [product]);
+
   const handleAddToCart = async () => {
     const token = sessionStorage.getItem('token');
     if (!token) {
       toast.error('Please login to add items to cart');
-      navigate('/login');
+      // come straight back to this product after logging in
+      navigate(`/login?redirect=${encodeURIComponent(window.location.href)}`);
       return;
     }
 
@@ -126,13 +134,12 @@ export default function ProductDetail() {
 
     setAddingToCart(true);
     try {
-      console.log('Adding to cart:', { product_id: product.id, quantity: quantity, color: selectedColor, note: note });
       const response = await axios.post(
         `${API}/cart/add`,
         { product_id: product.id, quantity: quantity, color: selectedColor, note: note },
         { headers: { Authorization: `Bearer ${token}` } }
       );
-      console.log('Add to cart response:', response.data);
+      trackAddToCart(product, quantity);
       setIsSuccess(true);
       setTimeout(() => setIsSuccess(false), 2000);
       toast.success('Added to cart!');
@@ -155,6 +162,37 @@ export default function ProductDetail() {
 
   return (
     <div className="min-h-screen pt-32 px-6 md:px-12 pb-20" data-testid="product-detail-page">
+      <SEO
+        title={product.name}
+        description={(product.description || '').replace(/\s+/g, ' ').slice(0, 155)}
+        image={product.images?.[0] ? getImageUrl(product.images[0]) : undefined}
+        url={`https://www.ved3dcreations.com/products/${product.slug || product.id}`}
+        type="product"
+        jsonLd={{
+          '@context': 'https://schema.org',
+          '@type': 'Product',
+          name: product.name,
+          description: product.description,
+          image: (product.images || []).map(getImageUrl),
+          sku: product.id,
+          brand: { '@type': 'Brand', name: 'Ved3D Creations' },
+          offers: {
+            '@type': 'Offer',
+            url: `https://www.ved3dcreations.com/products/${product.slug || product.id}`,
+            priceCurrency: 'INR',
+            price: Number(product.price).toFixed(2),
+            availability: 'https://schema.org/InStock',
+            itemCondition: 'https://schema.org/NewCondition',
+          },
+          ...(product.review_count > 0 && {
+            aggregateRating: {
+              '@type': 'AggregateRating',
+              ratingValue: Number(product.average_rating).toFixed(1),
+              reviewCount: product.review_count,
+            },
+          }),
+        }}
+      />
       <div className="max-w-7xl mx-auto">
         <motion.div
           initial={{ opacity: 0, y: 30 }}
@@ -310,6 +348,11 @@ export default function ProductDetail() {
                 )}
               </div>
             </div>
+
+            <p className="flex items-center gap-2 text-sm text-muted-foreground -mt-2" data-testid="delivery-estimate">
+              <Truck className="h-4 w-4 text-accent" />
+              Order today, estimated delivery <span className="font-semibold text-foreground">{deliveryWindow()}</span>
+            </p>
 
             <div className="glass-morphic rounded-2xl p-6" data-testid="product-description">
               <h3 className="text-lg font-semibold mb-3">Description</h3>

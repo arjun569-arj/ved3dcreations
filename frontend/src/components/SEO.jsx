@@ -7,7 +7,8 @@ export default function SEO({
   keywords, 
   image, 
   url,
-  type = 'website'
+  type = 'website',
+  jsonLd,
 }) {
   const siteTitle = 'Ved3dCreations';
   const fullTitle = title ? `${title} | ${siteTitle}` : siteTitle;
@@ -27,12 +28,16 @@ export default function SEO({
       <meta property="og:description" content={siteDescription} />
       {image && <meta property="og:image" content={image} />}
       {url && <meta property="og:url" content={url} />}
+      {url && <link rel="canonical" href={url} />}
       
       {/* Twitter */}
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:title" content={fullTitle} />
       <meta name="twitter:description" content={siteDescription} />
       {image && <meta name="twitter:image" content={image} />}
+
+      {/* Structured data for Google rich results (price, rating, availability) */}
+      {jsonLd && <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>}
     </Helmet>
   );
 }

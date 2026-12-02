@@ -8,6 +8,7 @@ from ..core.security import get_current_user
 from ..core.utils import deduct_credits, money
 from ..services.notifications import notify_order_confirmed, notify_payment_failed, notify_order_cancelled
 from ..services.designs import describe_items, design_prices_for_user
+from ..services import coupons
 from ..services.payments import (
     create_gateway_order, verify_signature, mark_order_paid, mark_order_failed,
     refund_online_payment, handle_order_cancellation, MIN_ONLINE_AMOUNT_PAISE, to_paise,
@@ -33,7 +34,7 @@ def shipping_fee_for(subtotal: float, shipping_address: dict) -> float:
     return 0 if subtotal >= shipping_limit else 150
 
 
-async def calculate_order_total(items: List[CartItem], shipping_address: dict, user_id: str) -> float:
+async def calculate_order_breakdown(items: List[CartItem], shipping_address: dict, user_id: str) -> dict:
     """Server-side price calculation. Every product must exist, and custom letter designs
     must belong to this customer; their price was fixed when the design was measured."""
     product_ids = list({item.product_id for item in items if item.product_id})
@@ -53,7 +54,13 @@ async def calculate_order_total(items: List[CartItem], shipping_address: dict, u
             if item.product_id not in prices:
                 raise HTTPException(status_code=400, detail="Some products in your cart are no longer available")
             subtotal += prices[item.product_id] * item.quantity
-    return money(subtotal + shipping_fee_for(subtotal, shipping_address))
+    subtotal = money(subtotal)
+    return {"subtotal": subtotal, "shipping": money(shipping_fee_for(subtotal, shipping_address))}
+
+
+async def calculate_order_total(items: List[CartItem], shipping_address: dict, user_id: str) -> float:
+    b = await calculate_order_breakdown(items, shipping_address, user_id)
+    return money(b["subtotal"] + b["shipping"])
 
 
 @router.post("")
@@ -65,16 +72,24 @@ async def create_order(order_data: OrderCreate, background_tasks: BackgroundTask
         if not db_settings.get("razorpay_enabled", True):
             raise HTTPException(status_code=400, detail="Online payment is currently disabled")
 
-    calculated_total = await calculate_order_total(order_data.items, shipping_address, current_user["id"])
+    breakdown = await calculate_order_breakdown(order_data.items, shipping_address, current_user["id"])
+    subtotal, shipping = breakdown["subtotal"], breakdown["shipping"]
+
+    # Coupon: always re-checked here. Discount comes off the products, not shipping;
+    # free-shipping still uses the full subtotal so a coupon never costs free delivery.
+    coupon, discount = None, 0.0
+    if order_data.coupon_code:
+        try:
+            coupon, discount = await coupons.evaluate(order_data.coupon_code, current_user["id"], subtotal)
+        except coupons.CouponError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+    calculated_total = money(subtotal - discount + shipping)
     credits_used = money(min(order_data.credits_used, calculated_total))
     final_total = money(calculated_total - credits_used)
 
     if order_data.payment_method == "razorpay" and 0 < to_paise(final_total) < MIN_ONLINE_AMOUNT_PAISE:
         raise HTTPException(status_code=400, detail="Amount is too small for online payment. Use more credits or choose Cash on Delivery.")
-
-    # Atomic: only succeeds if the balance covers it, so parallel requests can't double-spend.
-    if credits_used > 0 and not await deduct_credits(current_user["id"], credits_used):
-        raise HTTPException(status_code=400, detail="Insufficient credits")
 
     if order_data.payment_method == "cod":
         payment_status = "Cash on Delivery"
@@ -91,7 +106,23 @@ async def create_order(order_data: OrderCreate, background_tasks: BackgroundTask
         payment_method=order_data.payment_method,
         payment_status=payment_status,
         credits_used=credits_used,
+        subtotal=subtotal,
+        shipping_fee=shipping,
+        coupon_code=coupon["code"] if coupon else None,
+        discount_amount=discount,
     )
+
+    # Reserve the coupon use and the credits atomically; undo in reverse if a later step fails.
+    if coupon:
+        try:
+            await coupons.redeem(coupon, current_user["id"], order.id, discount)
+        except coupons.CouponError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+    if credits_used > 0 and not await deduct_credits(current_user["id"], credits_used):
+        if coupon:
+            await coupons.release(order.id)
+        raise HTTPException(status_code=400, detail="Insufficient credits")
+
     doc = order.model_dump()
     doc["created_at"] = doc["created_at"].isoformat()
     try:
@@ -99,6 +130,8 @@ async def create_order(order_data: OrderCreate, background_tasks: BackgroundTask
     except Exception:
         if credits_used > 0:
             await db.users.update_one({"id": current_user["id"]}, {"$inc": {"credits": credits_used}})
+        if coupon:
+            await coupons.release(order.id)
         raise
     await db.carts.delete_one({"user_id": current_user["id"]})
     design_ids = [i.design_id for i in order_data.items if i.design_id]

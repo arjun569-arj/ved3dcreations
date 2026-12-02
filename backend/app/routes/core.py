@@ -12,7 +12,7 @@ from ..core.database import db
 from ..core.security import get_admin_user
 from ..core.config import settings
 from ..services.email import send_email, esc
-from ..core.tasks import build_sitemap_xml
+from ..core.tasks import build_sitemap_xml, build_merchant_feed_xml
 
 router = APIRouter()
 
@@ -128,4 +128,11 @@ async def contact(message: ContactMessage):
 async def sitemap():
     """Live sitemap; the Vercel site proxies /sitemap.xml here."""
     xml = await build_sitemap_xml()
+    return Response(content=xml, media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@router.get("/feeds/google-merchant.xml")
+async def google_merchant_feed():
+    """Product feed for Google Merchant Center (free listings in Google Shopping)."""
+    xml = await build_merchant_feed_xml()
     return Response(content=xml, media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})

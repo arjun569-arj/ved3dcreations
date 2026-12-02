@@ -492,6 +492,12 @@ export default function AdminOrders() {
                                 </div>
                               ))}
                             </div>
+                            {selectedOrder.discount_amount > 0 && (
+                              <div className="mt-6 flex justify-between items-center text-sm text-accent">
+                                <p>Coupon {selectedOrder.coupon_code}</p>
+                                <p>−₹{selectedOrder.discount_amount.toFixed(2)}</p>
+                              </div>
+                            )}
                             <div className="border-t border-white/10 mt-6 pt-6 flex justify-between items-center">
                               <p className="font-semibold">Total Amount</p>
                               <p className="text-2xl font-bold text-primary">₹{selectedOrder.total_amount.toFixed(2)}</p>

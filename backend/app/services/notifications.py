@@ -88,6 +88,8 @@ def _details_html(order: dict) -> str:
     method = "Cash on Delivery" if order.get("payment_method") == "cod" else "Online (Razorpay)"
     credits = float(order.get("credits_used") or 0)
     credits_line = f"<p><strong>Credits Used:</strong> ₹{credits:.2f}</p>" if credits > 0 else ""
+    if float(order.get("discount_amount") or 0) > 0:
+        credits_line += f"<p><strong>Coupon {esc(order.get('coupon_code'))}:</strong> −₹{float(order['discount_amount']):.2f}</p>"
     return f"""
     <div style="background-color: #f5f5f5; padding: 20px; border-radius: 10px; margin: 20px 0;">
         <h3 style="margin-top: 0;">Order Details</h3>
@@ -195,3 +197,44 @@ async def notify_admins_refund_failed(order: dict, error: str):
     """)
     for email in admin_emails():
         await send_email(email, f"Refund needed: order {short_id(order)}", html)
+
+
+SITE = "https://www.ved3dcreations.com"
+
+
+async def notify_review_request(order: dict, user: dict):
+    items = order.get("items", [])
+    names = [i.get("product_name") for i in items if i.get("product_name")]
+    listed = "".join(f"<li>{esc(n)}</li>" for n in names[:6])
+    has_products = any(i.get("product_id") for i in items)
+    ask = (f'<a href="{SITE}/orders" style="background-color: #8b5cf6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px; display: inline-block;">⭐ Rate your items</a>'
+           if has_products else f'<a href="https://www.instagram.com/ved3dcreations/" style="background-color: #8b5cf6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px; display: inline-block;">📸 Share a photo with us</a>')
+    html = _wrap(f"""
+        <h2 style="color: #8b5cf6;">How are you enjoying your order? 😊</h2>
+        <p>Hi {esc(user.get('name', 'there'))},</p>
+        <p>Your order #{short_id(order)} was delivered a couple of days ago. We'd love to hear what you think — it takes 30 seconds and really helps other customers choose.</p>
+        {f"<ul>{listed}</ul>" if listed else ""}
+        <p style="margin: 28px 0;">{ask}</p>
+        <p>Love it? Tag us on Instagram <b>@ved3dcreations</b> — we feature our favourite photos.</p>
+        {CONTACT_FOOTER}
+    """)
+    await send_email(user["email"], "How did we do? ⭐ Rate your Ved3D order", html)
+
+
+async def notify_abandoned_cart(user: dict, items: list):
+    rows = "".join(
+        f"<tr><td style='padding:6px 0'>{esc(i.get('product_name') or 'Item')}</td>"
+        f"<td style='padding:6px 0;text-align:right'>× {int(i.get('quantity', 1))}</td>"
+        f"<td style='padding:6px 0;text-align:right'>₹{float(i.get('product_price') or 0) * int(i.get('quantity', 1)):.2f}</td></tr>"
+        for i in items[:8]
+    )
+    html = _wrap(f"""
+        <h2 style="color: #8b5cf6;">You left something behind 🛒</h2>
+        <p>Hi {esc(user.get('name', 'there'))},</p>
+        <p>Your cart is saved and waiting for you:</p>
+        <table style="width:100%; border-collapse:collapse; margin: 12px 0 20px;">{rows}</table>
+        <p style="margin: 28px 0;"><a href="{SITE}/cart" style="background-color: #8b5cf6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 25px; display: inline-block;">Complete my order</a></p>
+        <p>Questions before you buy? Reply on WhatsApp: <a href="https://wa.me/918553552031">+91 85535 52031</a>.</p>
+        <p style="color:#999; font-size:12px;">You're getting this one-time reminder because you left items in your cart at ved3dcreations.com.</p>
+    """)
+    await send_email(user["email"], "Your Ved3D cart is waiting 🛒", html)

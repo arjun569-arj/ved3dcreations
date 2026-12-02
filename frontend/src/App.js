@@ -10,6 +10,7 @@ import Orders from './pages/Orders';
 import Profile from './pages/Profile';
 import Referral from './pages/Referral';
 import Contact from './pages/Contact';
+import LetterStudio from './pages/LetterStudio';
 import Auth from './pages/Auth';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
@@ -25,10 +26,13 @@ import AdminSettings from './pages/AdminSettings';
 import AdminAnalytics from './pages/AdminAnalytics';
 import AdminChat from './pages/AdminChat';
 import AdminEncashment from './pages/AdminEncashment';
+import AdminCoupons from './pages/AdminCoupons';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ChatWidget from './components/ChatWidget';
 import ScrollToTop from './components/ScrollToTop';
+import RouteTracker from './components/RouteTracker';
+import WhatsAppButton from './components/WhatsAppButton';
 import { Toaster } from './components/ui/sonner';
 import { ThemeProvider } from './components/ThemeProvider';
 import { MotionConfig } from 'framer-motion';
@@ -70,6 +74,7 @@ function App() {
       <div className="App min-h-screen bg-background text-foreground">
         <BrowserRouter>
           <ScrollToTop />
+          <RouteTracker />
           <ScrollProgress />
           <Navbar />
           <PageTransition>
@@ -78,6 +83,7 @@ function App() {
             <Route path="/products" element={<Products />} />
             <Route path="/products/:slug" element={<ProductDetail />} />
             <Route path="/contact" element={<Contact />} />
+            <Route path="/letter-studio" element={<LetterStudio />} />
             <Route path="/cart" element={<ProtectedRoute><Cart /></ProtectedRoute>} />
             <Route path="/checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
             <Route path="/orders" element={<ProtectedRoute><Orders /></ProtectedRoute>} />
@@ -98,10 +104,12 @@ function App() {
             <Route path="/admin/analytics" element={<ProtectedRoute adminOnly><AdminAnalytics /></ProtectedRoute>} />
             <Route path="/admin/chat" element={<ProtectedRoute adminOnly><AdminChat /></ProtectedRoute>} />
             <Route path="/admin/encashment" element={<ProtectedRoute adminOnly><AdminEncashment /></ProtectedRoute>} />
+            <Route path="/admin/coupons" element={<ProtectedRoute adminOnly><AdminCoupons /></ProtectedRoute>} />
           </Routes>
           </PageTransition>
           <Footer />
           <ChatWidget />
+          <WhatsAppButton />
           <Toaster position="top-right" />
         </BrowserRouter>
       </div>

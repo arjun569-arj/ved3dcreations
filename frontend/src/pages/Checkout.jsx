@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CreditCard, Wallet, ArrowLeft } from 'lucide-react';
+import { CreditCard, Wallet, ArrowLeft, Tag } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { AutocompleteInput } from '../components/ui/autocomplete-input';
@@ -10,6 +10,7 @@ import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group';
 import { toast } from 'sonner';
 import axios from 'axios';
 import { fetchItemDetails, itemKey } from '../lib/cartItems';
+import { gaItem, trackBeginCheckout, trackPurchase } from '../lib/analytics';
 import { INDIAN_STATES, MAJOR_INDIAN_CITIES } from '../lib/constants';
 import { useApp } from '../context/AppContext';
 import PageLoadingState from '../components/PageLoadingState';
@@ -36,6 +37,14 @@ export default function Checkout() {
   const [loadingPincode, setLoadingPincode] = useState(false);
   const [userCredits, setUserCredits] = useState(0);
   const [useCredits, setUseCredits] = useState(false);
+  const [couponInput, setCouponInput] = useState(() => {
+    try { return sessionStorage.getItem('ved3d-coupon') || ''; } catch { return ''; }
+  });
+  const [appliedCoupon, setAppliedCoupon] = useState(null); // { code, discount, description }
+  const [couponError, setCouponError] = useState('');
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const checkoutTracked = useRef(false);
+  const placedOrder = useRef(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -179,6 +188,10 @@ export default function Checkout() {
             },
             { headers: { Authorization: `Bearer ${token}` } }
           );
+          if (placedOrder.current) {
+            trackPurchase(placedOrder.current.order, placedOrder.current.items, placedOrder.current.coupon);
+            try { sessionStorage.removeItem('ved3d-coupon'); } catch { /* ignore */ }
+          }
           await saveUserProfile();
           await fetchCartCount();
           toast.success('Order placed successfully!');
@@ -252,12 +265,18 @@ export default function Checkout() {
           total_amount: total,
           shipping_address: shippingAddress,
           payment_method: paymentMethod,
-          credits_used: creditsToApply
+          credits_used: creditsToApply,
+          coupon_code: appliedCoupon?.code || null
         },
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
       const backendOrderId = backendOrderResponse.data.id;
+      placedOrder.current = { order: backendOrderResponse.data, items: gaItems(), coupon: appliedCoupon?.code };
+      const recordPurchase = () => {
+        trackPurchase(placedOrder.current.order, placedOrder.current.items, placedOrder.current.coupon);
+        try { sessionStorage.removeItem('ved3d-coupon'); } catch { /* ignore */ }
+      };
       // Fully covered by credits: the server already marked it paid, no gateway needed.
       const needsOnlinePayment = paymentMethod === 'razorpay' && backendOrderResponse.data.payment_status === 'pending';
 
@@ -270,6 +289,7 @@ export default function Checkout() {
         );
         await handleRazorpayPayment(razorpayOrderResponse.data.id, backendOrderId, razorpayOrderResponse.data.amount);
       } else {
+        recordPurchase();
         await saveUserProfile();
         await fetchCartCount();
         toast.success('Order placed successfully!');
@@ -283,6 +303,18 @@ export default function Checkout() {
     }
   };
 
+  // Runs once products load: record begin_checkout once and auto-apply a remembered promo code.
+  useEffect(() => {
+    if (!cart.items?.length || !Object.keys(products).length) return;
+    if (!checkoutTracked.current) {
+      checkoutTracked.current = true;
+      const value = cart.items.reduce((t, i) => t + (products[itemKey(i)]?.price || 0) * i.quantity, 0);
+      trackBeginCheckout(gaItems(), value);
+    }
+    if (couponInput && !appliedCoupon && !couponError) applyCoupon(couponInput);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products]);
+
   const subtotal = cart.items?.reduce((total, item) => {
     const product = products[itemKey(item)];
     return total + (product?.price || 0) * item.quantity;
@@ -291,9 +323,40 @@ export default function Checkout() {
   const isBangalore = shippingAddress.city?.toLowerCase().includes('bangalore') || shippingAddress.city?.toLowerCase().includes('bengaluru');
   const shippingLimit = isBangalore ? 500 : 1500;
   const shipping = subtotal >= shippingLimit ? 0 : 150;
-  const totalBeforeCredits = subtotal + shipping;
+  const discount = appliedCoupon ? Math.min(appliedCoupon.discount, subtotal) : 0;
+  const totalBeforeCredits = subtotal - discount + shipping;
   const creditsToApply = useCredits ? Math.min(userCredits, totalBeforeCredits) : 0;
   const total = totalBeforeCredits - creditsToApply;
+
+  const gaItems = () => (cart.items || []).map((item) => gaItem(products[itemKey(item)], item.quantity)).filter((i) => i.item_id);
+
+  const applyCoupon = async (codeArg) => {
+    const code = (codeArg ?? couponInput).trim();
+    if (!code || !cart.items?.length) return;
+    setApplyingCoupon(true);
+    setCouponError('');
+    try {
+      const res = await axios.post(`${API}/coupons/validate`, { code, items: cart.items }, {
+        headers: { Authorization: `Bearer ${sessionStorage.getItem('token')}` },
+      });
+      setAppliedCoupon(res.data);
+      setCouponInput(res.data.code);
+      try { sessionStorage.setItem('ved3d-coupon', res.data.code); } catch { /* ignore */ }
+      if (!codeArg) toast.success(`Coupon ${res.data.code} applied — you save ₹${res.data.discount.toFixed(2)}`);
+    } catch (error) {
+      setAppliedCoupon(null);
+      setCouponError(typeof error.response?.data?.detail === 'string' ? error.response.data.detail : 'Could not apply this coupon');
+    } finally {
+      setApplyingCoupon(false);
+    }
+  };
+
+  const removeCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    setCouponError('');
+    try { sessionStorage.removeItem('ved3d-coupon'); } catch { /* ignore */ }
+  };
 
   if (loading) {
     return (
@@ -465,6 +528,37 @@ export default function Checkout() {
                     </div>
                   )}
 
+                  {/* Coupon */}
+                  <div className="mb-6" data-testid="coupon-box">
+                    {appliedCoupon ? (
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent/10 px-4 py-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold flex items-center gap-2"><Tag className="h-4 w-4 text-accent" /> {appliedCoupon.code} applied</p>
+                          <p className="text-xs text-muted-foreground truncate">{appliedCoupon.description || `You save ₹${appliedCoupon.discount.toFixed(2)}`}</p>
+                        </div>
+                        <button type="button" onClick={removeCoupon} className="text-xs text-muted-foreground hover:text-destructive underline" data-testid="remove-coupon">Remove</button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex gap-2">
+                          <Input
+                            value={couponInput}
+                            onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponError(''); }}
+                            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(); } }}
+                            placeholder="Coupon code"
+                            className="bg-white/5 border-white/10 uppercase tracking-wider"
+                            maxLength={32}
+                            data-testid="coupon-input"
+                          />
+                          <Button type="button" variant="outline" onClick={() => applyCoupon()} disabled={applyingCoupon || !couponInput.trim()} className="rounded-full px-5" data-testid="apply-coupon">
+                            {applyingCoupon ? '…' : 'Apply'}
+                          </Button>
+                        </div>
+                        {couponError && <p className="mt-2 text-xs text-destructive" data-testid="coupon-error">{couponError}</p>}
+                      </>
+                    )}
+                  </div>
+
                   <div className="space-y-4 mb-6">
                     {cart.items?.map((item) => {
                       const product = products[itemKey(item)];
@@ -486,6 +580,12 @@ export default function Checkout() {
                         <span>Shipping</span>
                         <span>{shipping === 0 ? <span className="text-accent font-semibold">FREE</span> : `₹${shipping.toFixed(2)}`}</span>
                       </div>
+                      {discount > 0 && (
+                        <div className="flex justify-between text-sm text-accent font-medium" data-testid="coupon-discount">
+                          <span>Coupon ({appliedCoupon.code})</span>
+                          <span>-₹{discount.toFixed(2)}</span>
+                        </div>
+                      )}
                       {creditsToApply > 0 && (
                         <div className="flex justify-between text-sm text-primary font-medium">
                           <span>Credits Applied</span>
