@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShoppingBag, Calendar, CreditCard, User, MapPin, Truck, ChevronRight, X, Package } from 'lucide-react';
+import { ShoppingBag, Calendar, CreditCard, User, MapPin, Truck, ChevronRight, X, Package, Download, FileJson, Printer } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
@@ -8,6 +8,29 @@ import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
 import { toast } from 'sonner';
 import axios from 'axios';
+
+/** Download an admin-only file (sends the login token, then saves the blob). */
+async function downloadDesignFile(url, fallbackName) {
+  try {
+    const response = await axios.get(url, {
+      responseType: 'blob',
+      headers: { Authorization: `Bearer ${sessionStorage.getItem('token')}` },
+    });
+    const disposition = response.headers['content-disposition'] || '';
+    const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+    const name = match ? decodeURIComponent(match[1]) : fallbackName;
+    const href = URL.createObjectURL(response.data);
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  } catch (error) {
+    toast.error('Could not download the file');
+  }
+}
 import PageLoadingState from '../components/PageLoadingState';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -431,6 +454,35 @@ export default function AdminOrders() {
                                     <p className="font-semibold text-sm">₹{(item.product_price * item.quantity).toFixed(2)}</p>
                                   </div>
                                   
+                                  {item.design_id && (
+                                    <div className="bg-primary/10 p-3 rounded-xl border border-primary/25 space-y-2" data-testid={`design-files-${item.design_id}`}>
+                                      <p className="text-[10px] text-primary uppercase tracking-wider font-bold flex items-center gap-1.5">
+                                        <Printer className="h-3.5 w-3.5" /> Custom letter to print
+                                        {item.design_grams ? ` · about ${Math.round(item.design_grams)} g` : ''}
+                                      </p>
+                                      <div className="flex flex-wrap gap-2">
+                                        <Button
+                                          size="sm"
+                                          className="rounded-full"
+                                          onClick={() => downloadDesignFile(`${API}/admin/designs/${item.design_id}/package`, `letter-${item.design_id.slice(0, 8)}-print-files.zip`)}
+                                        >
+                                          <Download className="h-4 w-4 mr-1.5" /> Print files (.zip)
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          className="rounded-full"
+                                          onClick={() => downloadDesignFile(`${API}/admin/designs/${item.design_id}/design`, `letter-${item.design_id.slice(0, 8)}-design.json`)}
+                                        >
+                                          <FileJson className="h-4 w-4 mr-1.5" /> Design file (.json)
+                                        </Button>
+                                      </div>
+                                      <p className="text-xs text-muted-foreground">
+                                        The zip has the 3MF (separate parts and multi-colour) and one STL per part. Open the design file with "Load" in the letter studio to view or tweak it.
+                                      </p>
+                                    </div>
+                                  )}
+
                                   {item.note && (
                                     <div className="bg-amber-500/10 p-3 rounded-xl border border-amber-500/20">
                                       <p className="text-[10px] text-amber-500 uppercase tracking-wider font-bold mb-1">⚠️ Customer Instruction / Note</p>

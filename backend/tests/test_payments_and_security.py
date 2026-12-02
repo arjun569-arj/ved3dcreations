@@ -23,6 +23,7 @@ DB_MODULES = [
     "app.services.payments", "app.services.notifications",
     "app.routes.auth", "app.routes.orders", "app.routes.cart", "app.routes.admin",
     "app.routes.referral", "app.routes.chat", "app.routes.core", "app.routes.products",
+    "app.services.designs", "app.routes.designs",
 ]
 
 
@@ -60,7 +61,7 @@ class FakeRazorpay:
 
 
 @pytest.fixture
-def env(monkeypatch):
+def env(monkeypatch, tmp_path):
     db = AsyncMongoMockClient()["test"]
     for name in DB_MODULES:
         monkeypatch.setattr(importlib.import_module(name), "db", db)
@@ -72,7 +73,9 @@ def env(monkeypatch):
     monkeypatch.setattr(importlib.import_module("app.services.email"), "_send_sync",
                         lambda to, subject, html: sent.append({"to": to, "subject": subject, "html": html}))
 
-    from app.routes import auth, orders, cart, admin, referral, chat, core, products
+    from app.routes import auth, orders, cart, admin, referral, chat, core, products, designs
+    from app.core.config import settings as app_settings
+    monkeypatch.setattr(app_settings, "DESIGN_STORAGE_DIR", str(tmp_path / "designs"))
     app = FastAPI()
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.include_router(core.router, prefix="/api")
@@ -83,6 +86,8 @@ def env(monkeypatch):
     app.include_router(admin.router, prefix="/api/admin")
     app.include_router(chat.router, prefix="/api/chat")
     app.include_router(referral.router, prefix="/api/referral")
+    app.include_router(designs.router, prefix="/api/designs")
+    app.include_router(designs.admin_router, prefix="/api/admin/designs")
 
     run = lambda coro: asyncio.run(coro)
     run(db.products.insert_many([

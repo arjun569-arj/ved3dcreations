@@ -57,13 +57,29 @@ async def _notes_html(order: dict) -> str:
         return ""
     rows = []
     for item in noted:
-        product = await db.products.find_one({"id": item["product_id"]}, {"_id": 0, "name": 1})
-        name = product.get("name") if product else "Product"
+        if item.get("design_id"):
+            design = await db.custom_designs.find_one({"id": item["design_id"]}, {"_id": 0, "label": 1})
+            name = f"Custom letter: {design['label']}" if design else "Custom letter"
+        else:
+            product = await db.products.find_one({"id": item.get("product_id")}, {"_id": 0, "name": 1})
+            name = product.get("name") if product else "Product"
         rows.append(f"<p><strong>{esc(name)}:</strong> {esc(item.get('note'))}</p>")
     return f"""
     <div style="background-color: #fff4e5; padding: 20px; border-radius: 10px; margin: 20px 0; border: 1px solid #ffd599;">
         <h3 style="margin-top: 0; color: #b25e09;">⚠️ Customer Notes / Instructions</h3>
         {''.join(rows)}
+    </div>
+    """
+
+
+def _custom_letters_html(order: dict) -> str:
+    count = sum(1 for i in order.get("items", []) if i.get("design_id"))
+    if not count:
+        return ""
+    return f"""
+    <div style="background-color: #f5f3ff; padding: 16px 20px; border-radius: 10px; margin: 20px 0; border: 1px solid #ddd6fe;">
+        <p style="margin: 0;"><strong>🖨️ {count} custom letter design{'s' if count > 1 else ''} to print.</strong>
+        Download the print files from the order in the admin dashboard.</p>
     </div>
     """
 
@@ -92,6 +108,7 @@ async def notify_order_confirmed(order: dict, user: dict):
             <p>A new order has been placed by {esc(user.get('name'))} ({esc(user.get('email'))}).</p>
             {_details_html(order)}
             <p><strong>Payment Status:</strong> {esc(order.get('payment_status'))}</p>
+            {_custom_letters_html(order)}
             {await _notes_html(order)}
             {_address_html(order.get('shipping_address'))}
             <p style="margin-top: 30px;">

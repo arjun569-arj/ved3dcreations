@@ -7,6 +7,7 @@ from ..core.security import get_admin_user, verify_password, hash_password, pass
 from ..core.utils import process_referral_reward
 from ..services.email import send_email, esc
 from ..services.payments import handle_order_cancellation
+from ..services.designs import describe_items
 import logging
 
 router = APIRouter()
@@ -24,15 +25,7 @@ async def get_all_orders(status: Optional[str] = None):
         if isinstance(order.get("created_at"), str):
             order["created_at"] = datetime.fromisoformat(order["created_at"])
             
-        populated_items = []
-        for item in order.get("items", []):
-            product = await db.products.find_one({"id": item["product_id"]}, {"_id": 0})
-            if product:
-                item["product_name"] = product.get("name")
-                item["product_price"] = product.get("price")
-                item["product_image"] = product.get("images")[0] if product.get("images") else None
-            populated_items.append(item)
-        order["items"] = populated_items
+        await describe_items(order.get("items", []))
         
         user = await db.users.find_one({"id": order.get("user_id")}, {"_id": 0, "email": 1})
         if user:
@@ -110,6 +103,7 @@ async def get_admin_analytics(start_date: Optional[str] = None, end_date: Option
         pipeline = [
             {"$match": product_match},
             {"$unwind": "$items"},
+            {"$match": {"items.product_id": {"$ne": None}}},  # custom letters have no catalogue product
             {"$group": {"_id": "$items.product_id", "count": {"$sum": "$items.quantity"}}},
             {"$sort": {"count": -1}},
             {"$limit": 5}

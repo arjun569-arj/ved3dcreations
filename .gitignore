@@ -13,3 +13,6 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+
+# Uploaded custom letter designs (live data, not code)
+backend/storage/

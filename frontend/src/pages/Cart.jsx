@@ -10,6 +10,7 @@ import {
 } from "../components/ui/dialog";
 import { toast } from 'sonner';
 import axios from 'axios';
+import { fetchItemDetails, itemKey, itemTarget } from '../lib/cartItems';
 import { useApp } from '../context/AppContext';
 import PageLoadingState from '../components/PageLoadingState';
 
@@ -78,12 +79,7 @@ export default function Cart() {
       });
       setCart(response.data);
       
-      const productDetails = {};
-      for (const item of response.data.items || []) {
-        const prod = await axios.get(`${API}/products/${item.product_id}`);
-        productDetails[item.product_id] = prod.data;
-      }
-      setProducts(productDetails);
+      setProducts(await fetchItemDetails(response.data.items || []));
       setCartCount(response.data.items?.length || 0);
     } catch (error) {
       console.error('Failed to fetch cart:', error);
@@ -97,9 +93,9 @@ export default function Cart() {
     fetchUserProfile();
   }, [fetchCart, fetchUserProfile]);
 
-  const removeFromCart = async (productId, color, note) => {
+  const removeFromCart = async (key, color, note) => {
     const token = sessionStorage.getItem('token');
-    let url = `${API}/cart/item/${productId}?`;
+    let url = `${API}/cart/item/${encodeURIComponent(key)}?`;
     if (color) url += `color=${encodeURIComponent(color)}&`;
     if (note) url += `note=${encodeURIComponent(note)}`;
     try {
@@ -113,16 +109,17 @@ export default function Cart() {
     }
   };
 
-  const updateQuantity = async (productId, color, note, newQuantity) => {
+  const updateQuantity = async (item, newQuantity) => {
+    const { color, note } = item;
     if (newQuantity < 1) {
-      removeFromCart(productId, color, note);
+      removeFromCart(itemKey(item), color, note);
       return;
     }
 
     const token = sessionStorage.getItem('token');
     try {
       await axios.put(`${API}/cart/update`, 
-        { product_id: productId, quantity: newQuantity, color: color, note: note },
+        { ...itemTarget(item), quantity: newQuantity, color: color, note: note },
         { headers: { Authorization: `Bearer ${token}` } }
       );
       fetchCart();
@@ -133,7 +130,7 @@ export default function Cart() {
 
   const calculateTotal = () => {
     return cart.items?.reduce((total, item) => {
-      const product = products[item.product_id];
+      const product = products[itemKey(item)];
       return total + (product?.price || 0) * item.quantity;
     }, 0) || 0;
   };
@@ -165,17 +162,17 @@ export default function Cart() {
             <div className="grid lg:grid-cols-3 gap-8">
               <div className="lg:col-span-2 space-y-4">
                 {cart.items.map((item, index) => {
-                  const product = products[item.product_id];
+                  const product = products[itemKey(item)];
                   if (!product) return null;
 
                   return (
                     <motion.div
-                      key={`${item.product_id}-${item.color || 'none'}-${index}`}
+                      key={`${itemKey(item)}-${item.color || 'none'}-${index}`}
                       initial={{ opacity: 0, x: -30 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ duration: 0.4, delay: index * 0.1 }}
                       className="glass-morphic rounded-2xl p-6"
-                      data-testid={`cart-item-${item.product_id}`}
+                      data-testid={`cart-item-${itemKey(item)}`}
                     >
                       <div className="flex flex-col sm:flex-row gap-6 relative">
                         <div className="w-full sm:w-24 h-48 sm:h-24 rounded-lg overflow-hidden bg-muted/20 flex-shrink-0 cursor-zoom-in">
@@ -198,7 +195,7 @@ export default function Cart() {
                         </div>
 
                         <div className="flex-1">
-                          <h3 className="text-xl font-medium mb-1 pr-8" data-testid={`cart-item-name-${item.product_id}`}>{product.name}</h3>
+                          <h3 className="text-xl font-medium mb-1 pr-8" data-testid={`cart-item-name-${itemKey(item)}`}>{product.name}</h3>
                           {item.color && (
                             <p className="text-primary text-sm font-medium mb-1">Colour: {item.color}</p>
                           )}
@@ -210,20 +207,20 @@ export default function Cart() {
                           )}
                           <p className="text-muted-foreground text-sm line-clamp-2 mb-4">{product.description}</p>
                           <div className="flex flex-wrap items-center justify-between gap-4 mt-auto">
-                            <span className="text-2xl font-semibold text-primary" data-testid={`cart-item-price-${item.product_id}`}>₹{product.price.toFixed(2)}</span>
+                            <span className="text-2xl font-semibold text-primary" data-testid={`cart-item-price-${itemKey(item)}`}>₹{product.price.toFixed(2)}</span>
                             <div className="flex items-center gap-2 bg-muted/20 rounded-full p-1 border border-white/10">
                               <button
-                                onClick={() => updateQuantity(item.product_id, item.color, item.note, item.quantity - 1)}
+                                onClick={() => updateQuantity(item, item.quantity - 1)}
                                 className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors"
-                                data-testid={`decrease-quantity-${item.product_id}`}
+                                data-testid={`decrease-quantity-${itemKey(item)}`}
                               >
                                 <Minus className="h-3 w-3" />
                               </button>
-                              <span className="w-6 text-center font-medium" data-testid={`cart-item-quantity-${item.product_id}`}>{item.quantity}</span>
+                              <span className="w-6 text-center font-medium" data-testid={`cart-item-quantity-${itemKey(item)}`}>{item.quantity}</span>
                               <button
-                                onClick={() => updateQuantity(item.product_id, item.color, item.note, item.quantity + 1)}
+                                onClick={() => updateQuantity(item, item.quantity + 1)}
                                 className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-colors"
-                                data-testid={`increase-quantity-${item.product_id}`}
+                                data-testid={`increase-quantity-${itemKey(item)}`}
                               >
                                 <Plus className="h-3 w-3" />
                               </button>
@@ -232,9 +229,9 @@ export default function Cart() {
                         </div>
 
                         <button
-                          onClick={() => removeFromCart(item.product_id, item.color, item.note)}
+                          onClick={() => removeFromCart(itemKey(item), item.color, item.note)}
                           className="absolute top-0 right-0 text-destructive hover:text-destructive/80 transition-colors duration-300"
-                          data-testid={`remove-item-${item.product_id}`}
+                          data-testid={`remove-item-${itemKey(item)}`}
                         >
                           <Trash2 className="h-5 w-5" />
                         </button>

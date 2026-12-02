@@ -15,6 +15,7 @@ import Marquee from '../components/effects/Marquee';
 import RevealText from '../components/effects/RevealText';
 import CountUp from '../components/effects/CountUp';
 import VendorBadge from '../components/VendorBadge';
+import LetterStudioPromo from '../components/LetterStudioPromo';
 
 const HeroShapes3D = React.lazy(() => import('../components/three/HeroShapes3D'));
 const PrintingVase3D = React.lazy(() => import('../components/three/PrintingVase3D'));
@@ -212,6 +213,8 @@ export default function Home() {
           <Marquee items={MARQUEE_ITEMS} reverse speed={40} className="text-xl md:text-2xl font-semibold uppercase tracking-widest text-foreground/40" />
         </div>
       </section>
+
+      <LetterStudioPromo />
 
       <section className="py-24 px-6 md:px-12" data-testid="printing-showcase">
         <div className="max-w-7xl mx-auto grid lg:grid-cols-2 gap-12 items-center">

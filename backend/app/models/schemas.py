@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, ConfigDict, EmailStr, field_validator
+from pydantic import BaseModel, Field, ConfigDict, EmailStr, field_validator, model_validator
 from typing import List, Optional, Dict, Literal
 from datetime import datetime, timezone, timedelta
 import uuid
@@ -139,10 +139,18 @@ class Product(BaseModel):
 MAX_ITEM_QUANTITY = 100
 
 class CartItem(BaseModel):
-    product_id: str = Field(min_length=1, max_length=64)
+    # Either a catalogue product or a custom letter design from the letter tool.
+    product_id: Optional[str] = Field(default=None, min_length=1, max_length=64)
+    design_id: Optional[str] = Field(default=None, min_length=1, max_length=64)
     quantity: int = Field(ge=1, le=MAX_ITEM_QUANTITY)
     color: Optional[str] = Field(default=None, max_length=50)
     note: Optional[str] = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def exactly_one_target(self):
+        if bool(self.product_id) == bool(self.design_id):
+            raise ValueError("Each item needs either a product or a design")
+        return self
 
 
 class CartQuantityUpdate(CartItem):

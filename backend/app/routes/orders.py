@@ -7,6 +7,7 @@ from ..core.database import db
 from ..core.security import get_current_user
 from ..core.utils import deduct_credits, money
 from ..services.notifications import notify_order_confirmed, notify_payment_failed, notify_order_cancelled
+from ..services.designs import describe_items, design_prices_for_user
 from ..services.payments import (
     create_gateway_order, verify_signature, mark_order_paid, mark_order_failed,
     refund_online_payment, handle_order_cancellation, MIN_ONLINE_AMOUNT_PAISE, to_paise,
@@ -32,15 +33,26 @@ def shipping_fee_for(subtotal: float, shipping_address: dict) -> float:
     return 0 if subtotal >= shipping_limit else 150
 
 
-async def calculate_order_total(items: List[CartItem], shipping_address: dict) -> float:
-    """Server-side price calculation. Every product must exist; quantities are validated by the schema."""
-    product_ids = list({item.product_id for item in items})
-    products = await db.products.find({"id": {"$in": product_ids}}, {"_id": 0, "id": 1, "price": 1}).to_list(len(product_ids))
-    prices = {p["id"]: float(p["price"]) for p in products}
-    missing = [pid for pid in product_ids if pid not in prices]
-    if missing:
-        raise HTTPException(status_code=400, detail="Some products in your cart are no longer available")
-    subtotal = sum(prices[item.product_id] * item.quantity for item in items)
+async def calculate_order_total(items: List[CartItem], shipping_address: dict, user_id: str) -> float:
+    """Server-side price calculation. Every product must exist, and custom letter designs
+    must belong to this customer; their price was fixed when the design was measured."""
+    product_ids = list({item.product_id for item in items if item.product_id})
+    prices = {}
+    if product_ids:
+        products = await db.products.find({"id": {"$in": product_ids}}, {"_id": 0, "id": 1, "price": 1}).to_list(len(product_ids))
+        prices = {p["id"]: float(p["price"]) for p in products}
+    design_prices = await design_prices_for_user((i.design_id for i in items if i.design_id), user_id)
+
+    subtotal = 0.0
+    for item in items:
+        if item.design_id:
+            if item.design_id not in design_prices:
+                raise HTTPException(status_code=400, detail="A custom letter in your cart is no longer available")
+            subtotal += design_prices[item.design_id] * item.quantity
+        else:
+            if item.product_id not in prices:
+                raise HTTPException(status_code=400, detail="Some products in your cart are no longer available")
+            subtotal += prices[item.product_id] * item.quantity
     return money(subtotal + shipping_fee_for(subtotal, shipping_address))
 
 
@@ -53,7 +65,7 @@ async def create_order(order_data: OrderCreate, background_tasks: BackgroundTask
         if not db_settings.get("razorpay_enabled", True):
             raise HTTPException(status_code=400, detail="Online payment is currently disabled")
 
-    calculated_total = await calculate_order_total(order_data.items, shipping_address)
+    calculated_total = await calculate_order_total(order_data.items, shipping_address, current_user["id"])
     credits_used = money(min(order_data.credits_used, calculated_total))
     final_total = money(calculated_total - credits_used)
 
@@ -89,6 +101,12 @@ async def create_order(order_data: OrderCreate, background_tasks: BackgroundTask
             await db.users.update_one({"id": current_user["id"]}, {"$inc": {"credits": credits_used}})
         raise
     await db.carts.delete_one({"user_id": current_user["id"]})
+    design_ids = [i.design_id for i in order_data.items if i.design_id]
+    if design_ids:
+        await db.custom_designs.update_many(
+            {"id": {"$in": design_ids}},
+            {"$set": {"status": "ordered"}, "$addToSet": {"order_ids": order.id}},
+        )
 
     if payment_status in ("Cash on Delivery", "paid"):
         doc.pop("_id", None)
@@ -174,6 +192,7 @@ async def get_user_orders(current_user: dict = Depends(get_current_user)):
     for order in orders:
         if isinstance(order.get("created_at"), str):
             order["created_at"] = datetime.fromisoformat(order["created_at"])
+        await describe_items(order.get("items", []), with_slug=True)
     return orders
 
 
@@ -185,13 +204,7 @@ async def get_order_details(order_id: str, current_user: dict = Depends(get_curr
     if isinstance(order.get("created_at"), str):
         order["created_at"] = datetime.fromisoformat(order["created_at"])
 
-    product_ids = [item["product_id"] for item in order.get("items", [])]
-    products = await db.products.find({"id": {"$in": product_ids}}, {"_id": 0, "id": 1, "name": 1, "images": 1, "price": 1, "slug": 1}).to_list(len(product_ids) or 1)
-    by_id = {p["id"]: p for p in products}
-    for item in order.get("items", []):
-        product = by_id.get(item["product_id"])
-        if product:
-            item.update({k: v for k, v in product.items() if k != "id"})
+    await describe_items(order.get("items", []), with_slug=True)
     return order
 
 

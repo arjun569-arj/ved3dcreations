@@ -15,7 +15,7 @@ from .core.middleware import RateLimitMiddleware
 from .core.tasks import cleanup_pending_orders
 from .core.security import hash_password
 from .models.schemas import User
-from .routes import auth, products, cart, orders, admin, core, chat, referral
+from .routes import auth, products, cart, orders, admin, core, chat, referral, designs
 
 # Configure logging
 logging.basicConfig(
@@ -53,20 +53,7 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     return JSONResponse(status_code=422, content={"detail": detail})
 
 # Middleware
-origins = [
-    "https://www.ved3dcreations.com",
-    "https://ved3dcreations.com",
-    "https://api.ved3dcreations.com",
-    "https://ved3dcreations.vercel.app",
-    "http://localhost:3000",
-    "http://127.0.0.1:3000"
-]
-
-# Add origins from settings
-if settings.CORS_ORIGINS:
-    for origin in settings.CORS_ORIGINS:
-        if origin and origin not in origins:
-            origins.append(origin)
+origins = settings.ALLOWED_ORIGINS
 
 logger.info(f"Allowed CORS origins: {origins}")
 
@@ -93,6 +80,8 @@ app.include_router(orders.router, prefix="/api/orders", tags=["orders"])
 app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
 app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
 app.include_router(referral.router, prefix="/api/referral", tags=["referral"])
+app.include_router(designs.router, prefix="/api/designs", tags=["designs"])
+app.include_router(designs.admin_router, prefix="/api/admin/designs", tags=["designs"])
 
 async def startup():
     # Create DB Indexes for performance and cost minimization
@@ -115,6 +104,8 @@ async def startup():
         await db.orders.create_index([("payment_status", 1), ("payment_method", 1), ("created_at", 1)])
         await db.referrals.create_index([("referrer_id", 1), ("created_at", 1)])
         await db.password_reset_tokens.create_index("token")
+        await db.custom_designs.create_index("id", unique=True)
+        await db.custom_designs.create_index("user_id")
         
         await db.carts.create_index("user_id", unique=True)
         

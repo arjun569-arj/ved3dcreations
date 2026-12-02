@@ -42,12 +42,33 @@ class Settings:
         # CORS settings
         cors_origins = os.environ.get('CORS_ORIGINS', '')
         self.CORS_ORIGINS = [origin.strip() for origin in cors_origins.split(',')] if cors_origins else []
+        self.ALLOWED_ORIGINS = [
+            "https://www.ved3dcreations.com",
+            "https://ved3dcreations.com",
+            "https://api.ved3dcreations.com",
+            "https://ved3dcreations.vercel.app",
+            "https://lettercreation.ved3dcreations.com",
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+        ]
+        for origin in self.CORS_ORIGINS:
+            if origin and origin not in self.ALLOWED_ORIGINS:
+                self.ALLOWED_ORIGINS.append(origin)
         
         # Shared login cookie so other *.ved3dcreations.com sites (e.g. the
         # letter creation tool) can check that the visitor is logged in.
         self.SESSION_COOKIE_NAME = os.environ.get('SESSION_COOKIE_NAME', 'ved3d_session')
         self.SESSION_COOKIE_DOMAIN = os.environ.get('SESSION_COOKIE_DOMAIN', '.ved3dcreations.com') or None
         self.SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', 'true').lower() != 'false'
+
+        # Custom letter designs (lettercreation.ved3dcreations.com)
+        self.PUBLIC_API_URL = os.environ.get('PUBLIC_API_URL', 'https://api.ved3dcreations.com').rstrip('/')
+        self.DESIGN_STORAGE_DIR = os.environ.get('DESIGN_STORAGE_DIR', str(ROOT_DIR / 'storage' / 'designs'))
+        self.LETTER_PRICE_PER_GRAM = float(os.environ.get('LETTER_PRICE_PER_GRAM', '2.5'))
+        # Printed weight ≈ 40% of solid weight at ~15% infill (same estimate the tool shows).
+        self.LETTER_FILL_FACTOR = float(os.environ.get('LETTER_FILL_FACTOR', '0.4'))
+        self.PLA_DENSITY_G_PER_CM3 = float(os.environ.get('PLA_DENSITY_G_PER_CM3', '1.24'))
+        self.MAX_DESIGN_UPLOAD_MB = int(os.environ.get('MAX_DESIGN_UPLOAD_MB', '40'))
 
         # Sitemap settings
         self.BASE_URL = os.environ.get('BASE_URL', 'https://ved3dcreations.com')

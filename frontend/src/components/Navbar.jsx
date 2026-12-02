@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { ShoppingCart, User, LogOut, LayoutDashboard, Menu, X, Megaphone, MessageCircle } from 'lucide-react';
+import { ShoppingCart, User, LogOut, LayoutDashboard, Menu, X, Megaphone, MessageCircle, Wand2 } from 'lucide-react';
+import { LETTER_STUDIO_URL } from '../lib/cartItems';
 import { Button } from './ui/button';
 import { ThemeToggle } from './ThemeToggle';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -78,6 +79,18 @@ export default function Navbar() {
               <Link to="/products" data-testid="products-link" className={navItemClass('/products')}>
                 Products
               </Link>
+
+              <a
+                href={LETTER_STUDIO_URL}
+                data-testid="letter-studio-link"
+                className="group relative px-4 py-2 rounded-full transition-all duration-300 text-foreground/90 hover:text-foreground hover:bg-white/5 inline-flex items-center gap-1.5"
+              >
+                <Wand2 className="h-4 w-4 text-primary transition-transform duration-300 group-hover:rotate-12" />
+                <span className="animate-gradient-text font-semibold">Letter Studio</span>
+                <span className="absolute -top-2 -right-1 rounded-full bg-secondary px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-white shadow-[0_0_12px_rgba(236,72,153,0.6)]">
+                  New
+                </span>
+              </a>
 
               {settings.referral_enabled !== false && (
                 <Link to="/referral" data-testid="referral-link" className={navItemClass('/referral')}>
@@ -184,6 +197,15 @@ export default function Navbar() {
               >
                 Products
               </Link>
+              <a
+                href={LETTER_STUDIO_URL}
+                className="text-lg font-medium inline-flex items-center gap-2"
+                onClick={closeMenu}
+              >
+                <Wand2 className="h-5 w-5 text-primary" />
+                <span className="animate-gradient-text">Letter Studio</span>
+                <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-bold uppercase text-white">New</span>
+              </a>
               {settings.referral_enabled !== false && (
                 <Link 
                   to="/referral" 

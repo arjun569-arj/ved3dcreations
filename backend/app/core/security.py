@@ -2,7 +2,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Optional
 import jwt
 from passlib.context import CryptContext
-from fastapi import Depends, HTTPException, Response
+from fastapi import Depends, HTTPException, Response, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from .config import settings
 from .database import db
@@ -95,6 +95,34 @@ async def get_optional_user(credentials: Optional[HTTPAuthorizationCredentials] 
         return await _user_from_payload(payload)
     except jwt.InvalidTokenError:
         return None
+
+def _allowed_origins() -> set:
+    return set(settings.ALLOWED_ORIGINS)
+
+async def get_user_from_bearer_or_cookie(
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False)),
+):
+    """Accepts the normal Bearer token, or the shared login cookie used by other
+    *.ved3dcreations.com sites. Cookie requests must come from one of our own
+    origins, so another website can't ride on a customer's cookie."""
+    token = credentials.credentials if credentials else None
+    if not token:
+        token = request.cookies.get(settings.SESSION_COOKIE_NAME)
+        if not token:
+            raise HTTPException(status_code=401, detail="Not authenticated")
+        if request.headers.get("origin") not in _allowed_origins():
+            raise HTTPException(status_code=403, detail="Request origin not allowed")
+    try:
+        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Session expired. Please log in again.")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    user = await _user_from_payload(payload)
+    if not user:
+        raise HTTPException(status_code=401, detail="Session expired. Please log in again.")
+    return user
 
 async def get_admin_user(current_user: dict = Depends(get_current_user)):
     if not current_user.get("is_admin"):

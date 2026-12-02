@@ -638,13 +638,19 @@ export default function Orders() {
                         />
                       )}
                       <div className="flex-1 min-w-0">
-                        <Link
-                          to={`/products/${item.product_id}`}
-                          className="text-sm font-bold hover:text-primary transition-colors block truncate"
-                        >
-                          {item.product_name ||
-                            `Product ${item.product_id.slice(0, 8)}`}
-                        </Link>
+                        {item.design_id ? (
+                          <p className="text-sm font-bold block truncate">
+                            {item.product_name || "Custom letter"}
+                          </p>
+                        ) : (
+                          <Link
+                            to={`/products/${item.product_slug || item.product_id}`}
+                            className="text-sm font-bold hover:text-primary transition-colors block truncate"
+                          >
+                            {item.product_name ||
+                              `Product ${(item.product_id || "").slice(0, 8)}`}
+                          </Link>
+                        )}
                         <p className="text-xs text-muted-foreground">
                           {item.color && `Colour: ${item.color} • `}
                           Quantity: {item.quantity} • ₹
@@ -657,7 +663,7 @@ export default function Orders() {
                           </div>
                         )}
                       </div>
-                      {selectedOrder.order_status === "delivered" && (
+                      {selectedOrder.order_status === "delivered" && !item.design_id && (
                         <Button
                           variant="secondary"
                           size="sm"

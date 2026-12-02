@@ -9,6 +9,7 @@ import { Label } from '../components/ui/label';
 import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group';
 import { toast } from 'sonner';
 import axios from 'axios';
+import { fetchItemDetails, itemKey } from '../lib/cartItems';
 import { INDIAN_STATES, MAJOR_INDIAN_CITIES } from '../lib/constants';
 import { useApp } from '../context/AppContext';
 import PageLoadingState from '../components/PageLoadingState';
@@ -130,12 +131,7 @@ export default function Checkout() {
       });
       setCart(response.data);
       
-      const productDetails = {};
-      for (const item of response.data.items || []) {
-        const prod = await axios.get(`${API}/products/${item.product_id}`);
-        productDetails[item.product_id] = prod.data;
-      }
-      setProducts(productDetails);
+      setProducts(await fetchItemDetails(response.data.items || []));
     } catch (error) {
       console.error('Failed to fetch cart:', error);
     } finally {
@@ -288,7 +284,7 @@ export default function Checkout() {
   };
 
   const subtotal = cart.items?.reduce((total, item) => {
-    const product = products[item.product_id];
+    const product = products[itemKey(item)];
     return total + (product?.price || 0) * item.quantity;
   }, 0) || 0;
   
@@ -471,10 +467,10 @@ export default function Checkout() {
 
                   <div className="space-y-4 mb-6">
                     {cart.items?.map((item) => {
-                      const product = products[item.product_id];
+                      const product = products[itemKey(item)];
                       if (!product) return null;
                       return (
-                        <div key={item.product_id} className="flex justify-between text-sm">
+                        <div key={`${itemKey(item)}-${item.color || ''}-${item.note || ''}`} className="flex justify-between text-sm">
                           <span className="text-muted-foreground">{product.name} x{item.quantity}</span>
                           <span>₹{(product.price * item.quantity).toFixed(2)}</span>
                         </div>
