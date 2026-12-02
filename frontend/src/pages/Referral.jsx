@@ -6,6 +6,7 @@ import { Input } from '../components/ui/input';
 import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
 import { referralApi, authApi, publicApi } from '../lib/api';
+import VendorBadge from '../components/VendorBadge';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -124,7 +125,7 @@ export default function Referral() {
 
   if (!referralEnabled) {
     return (
-      <div className="min-h-screen pt-20 pb-20 bg-[#050505] flex items-center justify-center px-6">
+      <div className="dark min-h-screen pt-20 pb-20 bg-[#050505] text-foreground flex items-center justify-center px-6">
         <motion.div 
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -146,7 +147,7 @@ export default function Referral() {
   }
 
   return (
-    <div className="min-h-screen pt-20 pb-20 overflow-x-hidden bg-[#050505]">
+    <div className="dark min-h-screen pt-20 pb-20 overflow-x-hidden bg-[#050505] text-foreground">
       {/* Background Orbs */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden">
         <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/10 rounded-full blur-[120px]" />
@@ -171,6 +172,7 @@ export default function Referral() {
             <p className="text-xl text-zinc-400 max-w-2xl mx-auto mb-10 leading-relaxed">
               Invite your friends to Ved3dCreations. You earn <span className="text-white font-semibold">5% cashback credits</span> on every order your referred friends receive. Credits are added once the order is delivered, and are reversed if it's later cancelled. The referred customer does not earn this cashback on their own order.
             </p>
+            <VendorBadge className="mb-10" />
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-3xl mx-auto mb-10">
               <div className="glass-panel rounded-2xl px-4 py-3">
                 <p className="text-[11px] uppercase tracking-widest text-zinc-400">Reward</p>
