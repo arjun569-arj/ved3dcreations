@@ -1,0 +1,20 @@
+# systemd unit: keeps the API running and restarts it on crash/reboot.
+# Install: sudo cp ved3d-api.service /etc/systemd/system/ && sudo systemctl enable --now ved3d-api
+[Unit]
+Description=Ved3D Creations API (FastAPI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ved3d
+Group=ved3d
+WorkingDirectory=/home/ved3d/ved3dcreations/backend
+# One worker on purpose: rate limits are in memory and the payment-cleanup
+# loop runs once per worker.
+ExecStart=/home/ved3d/ved3dcreations/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
