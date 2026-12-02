@@ -280,7 +280,7 @@ export default function Profile() {
                     Copy
                   </Button>
                 </div>
-                <p className="text-xs text-muted-foreground mt-2">Share this code with friends to earn 5% credits on every purchase they make</p>
+                <p className="text-xs text-muted-foreground mt-2">Share this code with friends. You earn 5% credits on each of their orders once it's delivered.</p>
               </div>
             </div>
 

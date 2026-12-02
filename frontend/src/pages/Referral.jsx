@@ -169,7 +169,7 @@ export default function Referral() {
               <span className="text-primary">You Earn 5% Credits.</span>
             </h1>
             <p className="text-xl text-zinc-400 max-w-2xl mx-auto mb-10 leading-relaxed">
-              Invite your friends to Ved3dCreations. You earn <span className="text-white font-semibold">5% cashback credits</span> when referred users place eligible purchases. The referred customer does not earn this referral cashback on their own order.
+              Invite your friends to Ved3dCreations. You earn <span className="text-white font-semibold">5% cashback credits</span> on every order your referred friends receive. Credits are added once the order is delivered, and are reversed if it's later cancelled. The referred customer does not earn this cashback on their own order.
             </p>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-3xl mx-auto mb-10">
               <div className="glass-panel rounded-2xl px-4 py-3">
@@ -229,7 +229,7 @@ export default function Referral() {
               { 
                 icon: TrendingUp, 
                 title: 'Earn Every Time', 
-                desc: 'You receive 5% cashback credits whenever your referred users place eligible orders.',
+                desc: 'You receive 5% cashback credits each time an order from your referred friends is delivered.',
                 color: 'text-pink-500',
                 bg: 'bg-pink-500/10'
               }
@@ -259,10 +259,10 @@ export default function Referral() {
               <h2 className="text-4xl font-bold mb-8">Unlimited Rewards. <br />Real Value.</h2>
               <div className="space-y-6">
                 {[
-                  { title: '5% Cashback Credits', desc: 'You get 5% back as credits on eligible purchases made by users you referred.' },
+                  { title: '5% Cashback Credits', desc: 'You get 5% of the amount your referred friends pay (including shipping, excluding credits they use) once their order is delivered. Cancelled orders don\'t count.' },
                   { title: 'Referrer-Only Reward', desc: 'Referral cashback is credited only to the referrer, not to the referred customer.' },
                   { title: 'Full Spending Power', desc: 'Credits you earn can be used to pay for products on Ved3dCreations.' },
-                  { title: 'Encashment Facility', desc: 'Once your credits reach ₹1000, you can request to encash them directly to your bank.' }
+                  { title: 'Encashment Facility', desc: 'Once your credits reach ₹1000, you can request to encash your full balance. Our team reviews each request and transfers the amount to you.' }
                 ].map((item, i) => (
                   <div key={i} className="flex gap-4">
                     <div className="mt-1">
