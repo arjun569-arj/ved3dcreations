@@ -151,3 +151,15 @@ def test_cart_update_and_remove_design_item(env):
     assert env.client.get("/api/cart", headers=h).json()["items"][0]["quantity"] == 3
     assert env.client.delete(f"/api/cart/item/design:{design_id}", headers=h).status_code == 200
     assert env.client.get("/api/cart", headers=h).json()["items"] == []
+
+
+def test_quantity_and_note_go_into_the_cart(env):
+    cookie_for(env, "u1")
+    files = {"package": ("p.zip", package(), "application/zip"), "design": ("d.json", DESIGN_JSON, "application/json")}
+    r = env.client.post("/api/designs", files=files, headers=SITE,
+                        data={"quantity": "3", "note": "  Gift for Madhav's\n birthday -  please wrap  "})
+    assert r.status_code == 200, r.text
+    item = env.run(env.db.carts.find_one({"user_id": "u1"}))["items"][0]
+    assert item["quantity"] == 3 and item["note"] == "Gift for Madhav's birthday - please wrap"
+    bad = env.client.post("/api/designs", files=files, headers=SITE, data={"quantity": "50"})
+    assert bad.status_code == 400

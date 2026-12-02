@@ -55,8 +55,13 @@ async def create_design(
     design: UploadFile = File(...),
     preview: UploadFile = File(None),
     add_to_cart: bool = Form(True),
+    quantity: int = Form(1),
+    note: str = Form(""),
     user: dict = Depends(get_user_from_bearer_or_cookie),
 ):
+    if not 1 <= quantity <= 10:
+        raise HTTPException(status_code=400, detail="Quantity must be between 1 and 10")
+    note = " ".join(note.split())[:300] or None  # gift message / instructions for the workshop
     max_bytes = settings.MAX_DESIGN_UPLOAD_MB * 1024 * 1024
     package_bytes = await _read_limited(package, max_bytes, "design package")
     design_bytes = await _read_limited(design, 2 * 1024 * 1024, "design file")
@@ -92,8 +97,8 @@ async def create_design(
     logger.info(f"Design {design_id} saved for user {user['id']}: {measured['grams']} g, ₹{measured['price']}")
 
     if add_to_cart:
-        await add_item_to_cart(user["id"], {"product_id": None, "design_id": design_id, "quantity": 1, "color": None, "note": None})
-    return {**design_as_product(doc), "added_to_cart": add_to_cart}
+        await add_item_to_cart(user["id"], {"product_id": None, "design_id": design_id, "quantity": quantity, "color": None, "note": note})
+    return {**design_as_product(doc), "added_to_cart": add_to_cart, "quantity": quantity, "note": note}
 
 
 @router.get("/{design_id}")
