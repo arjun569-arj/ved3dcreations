@@ -48,6 +48,15 @@ export default function Home() {
   const heroTextY = useTransform(heroProgress, [0, 1], [0, 140]);
   const heroImageY = useTransform(heroProgress, [0, 1], [0, -70]);
   const heroFade = useTransform(heroProgress, [0, 0.75], [1, 0]);
+  // Parallax only where the hero columns sit side by side (lg). When they're stacked
+  // on phones/tablets, moving them in opposite directions makes them overlap.
+  const [sideBySide, setSideBySide] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = (e) => setSideBySide(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -93,7 +102,7 @@ export default function Home() {
         
         <div className="max-w-7xl mx-auto px-6 md:px-12 w-full relative z-10">
           <div className="grid lg:grid-cols-2 gap-12 items-center">
-            <motion.div style={{ y: heroTextY, opacity: heroFade }}>
+            <motion.div style={sideBySide ? { y: heroTextY, opacity: heroFade } : undefined}>
             <motion.div
               initial={{ opacity: 0, x: -50 }}
               animate={{ opacity: 1, x: 0 }}
@@ -157,7 +166,7 @@ export default function Home() {
             </motion.div>
             </motion.div>
 
-            <motion.div style={{ y: heroImageY }}>
+            <motion.div style={sideBySide ? { y: heroImageY } : undefined}>
             <motion.div
               initial={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
