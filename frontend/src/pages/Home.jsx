@@ -14,6 +14,7 @@ import Magnetic from '../components/effects/Magnetic';
 import Marquee from '../components/effects/Marquee';
 import RevealText from '../components/effects/RevealText';
 import CountUp from '../components/effects/CountUp';
+import VendorBadge from '../components/VendorBadge';
 
 const HeroShapes3D = React.lazy(() => import('../components/three/HeroShapes3D'));
 const PrintingVase3D = React.lazy(() => import('../components/three/PrintingVase3D'));
@@ -150,6 +151,8 @@ export default function Home() {
                   <p className="text-2xl font-bold">3D+</p>
                 </div>
               </div>
+
+              <VendorBadge className="mx-0 max-w-none" />
             </motion.div>
             </motion.div>
 
