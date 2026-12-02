@@ -43,6 +43,7 @@ export const authApi = {
   resetPassword: (data) => api.post('/auth/reset-password', data),
   getProfile: () => api.get('/auth/profile'),
   updateProfile: (data) => api.put('/auth/profile', data),
+  logout: () => api.post('/auth/logout', {}, { withCredentials: true }),
 };
 
 export const productApi = {

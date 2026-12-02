@@ -11,8 +11,10 @@ cd backend
 .venv/bin/pip install --quiet -r requirements.txt
 
 sudo systemctl restart ved3d-api
+echo "Waiting for the API to start..."
 for i in $(seq 1 15); do
-  if curl -fsS http://127.0.0.1:8000/api/health >/dev/null; then
+  # -s keeps it quiet while the app is still booting (connection refused is expected for a few seconds)
+  if curl -fs http://127.0.0.1:8000/api/health >/dev/null; then
     echo "✓ API is up"
     exit 0
   fi

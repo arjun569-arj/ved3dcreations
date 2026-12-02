@@ -1,8 +1,11 @@
 import uuid
 from datetime import datetime, timezone
-from fastapi import APIRouter, HTTPException, Depends, status, BackgroundTasks
+from fastapi import APIRouter, HTTPException, Depends, status, BackgroundTasks, Response
 from ..models.schemas import UserRegister, UserLogin, User, PasswordResetToken, ProfileUpdate
-from ..core.security import hash_password, verify_password, create_token, get_current_user, password_changed_now
+from ..core.security import (
+    hash_password, verify_password, create_token, get_current_user, password_changed_now,
+    set_session_cookie, clear_session_cookie,
+)
 from ..core.database import db
 from ..services.email import send_email, esc
 import os
@@ -10,7 +13,7 @@ import os
 router = APIRouter()
 
 @router.post("/register")
-async def register(user_data: UserRegister, background_tasks: BackgroundTasks):
+async def register(user_data: UserRegister, background_tasks: BackgroundTasks, response: Response):
     email_lower = user_data.email.lower()
     existing = await db.users.find_one({"email": email_lower})
     if existing:
@@ -71,10 +74,11 @@ async def register(user_data: UserRegister, background_tasks: BackgroundTasks):
     background_tasks.add_task(send_email, email_lower, "Welcome to Ved3dCreations!", welcome_html)
     
     token = create_token(user.id, user.email, user.is_admin)
+    set_session_cookie(response, token)
     return {"token": token, "user": user.model_dump()}
 
 @router.post("/login")
-async def login(credentials: UserLogin):
+async def login(credentials: UserLogin, response: Response):
     email_lower = credentials.email.lower()
     user_doc = await db.users.find_one({"email": email_lower}, {"_id": 0})
     if not user_doc:
@@ -86,7 +90,23 @@ async def login(credentials: UserLogin):
     user_doc.pop("password", None)
     user_doc.pop("password_changed_at", None)
     token = create_token(user_doc["id"], user_doc["email"], user_doc.get("is_admin", False))
+    set_session_cookie(response, token)
     return {"token": token, "user": user_doc}
+
+
+@router.post("/session")
+async def refresh_session_cookie(response: Response, current_user: dict = Depends(get_current_user)):
+    """Issue the shared login cookie for someone already logged in on the main site
+    (e.g. before being sent back to the letter creation tool)."""
+    token = create_token(current_user["id"], current_user["email"], current_user.get("is_admin", False))
+    set_session_cookie(response, token)
+    return {"ok": True}
+
+
+@router.post("/logout")
+async def logout(response: Response):
+    clear_session_cookie(response)
+    return {"ok": True}
 
 @router.get("/me")
 @router.get("/profile")

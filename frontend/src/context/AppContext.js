@@ -28,6 +28,8 @@ export const AppProvider = ({ children }) => {
   };
 
   const logout = () => {
+    // Clear the shared login cookie used by other Ved3D sites (fire and forget).
+    authApi.logout().catch(() => {});
     sessionStorage.removeItem('token');
     sessionStorage.removeItem('user');
     setUser(null);

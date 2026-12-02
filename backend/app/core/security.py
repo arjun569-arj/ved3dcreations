@@ -2,7 +2,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Optional
 import jwt
 from passlib.context import CryptContext
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Response
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from .config import settings
 from .database import db
@@ -26,6 +26,30 @@ def create_token(user_id: str, email: str, is_admin: bool = False) -> str:
         "exp": now + timedelta(hours=settings.JWT_EXPIRATION_HOURS)
     }
     return jwt.encode(payload, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
+
+def set_session_cookie(response: Response, token: str):
+    """Login cookie shared with *.ved3dcreations.com subdomains. HttpOnly so page
+    scripts can't read it; the API itself still authenticates with the Bearer token."""
+    response.set_cookie(
+        key=settings.SESSION_COOKIE_NAME,
+        value=token,
+        max_age=settings.JWT_EXPIRATION_HOURS * 3600,
+        domain=settings.SESSION_COOKIE_DOMAIN,
+        path="/",
+        secure=settings.SESSION_COOKIE_SECURE,
+        httponly=True,
+        samesite="lax",
+    )
+
+def clear_session_cookie(response: Response):
+    response.delete_cookie(
+        key=settings.SESSION_COOKIE_NAME,
+        domain=settings.SESSION_COOKIE_DOMAIN,
+        path="/",
+        secure=settings.SESSION_COOKIE_SECURE,
+        httponly=True,
+        samesite="lax",
+    )
 
 def password_changed_now() -> str:
     return datetime.now(timezone.utc).isoformat()

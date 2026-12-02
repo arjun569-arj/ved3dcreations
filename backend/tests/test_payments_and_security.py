@@ -444,3 +444,33 @@ def test_rate_limit_uses_proxy_client_ip():
     assert c.post("/api/auth/login", headers={"X-Forwarded-For": "7.7.7.7, 1.1.1.1"}).status_code == 200
     assert c.post("/api/auth/login", headers=alice).status_code == 429  # same real IP despite spoofed prefix
     assert c.post("/api/auth/login", headers=bob).status_code == 200    # other users unaffected
+
+
+# --- Shared login cookie for other *.ved3dcreations.com sites --------------------
+
+def test_login_sets_shared_session_cookie(env):
+    env.make_user("u1")
+    r = env.client.post("/api/auth/login", json={"email": "u1@example.com", "password": "password1"})
+    assert r.status_code == 200
+    cookie = r.headers["set-cookie"]
+    assert cookie.startswith("ved3d_session=")
+    for attr in ("Domain=.ved3dcreations.com", "HttpOnly", "Secure", "SameSite=lax", "Max-Age=86400"):
+        assert attr.lower() in cookie.lower(), attr
+    # The cookie holds a token the API itself accepts.
+    token = cookie.split(";")[0].split("=", 1)[1]
+    assert env.client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+
+
+def test_register_sets_cookie_session_refresh_and_logout(env):
+    r = env.client.post("/api/auth/register", json={"email": "new@example.com", "password": "password1", "name": "New"})
+    assert "ved3d_session=" in r.headers["set-cookie"]
+
+    h = env.make_user("u1")
+    assert env.client.post("/api/auth/session").status_code in (401, 403)  # needs a login
+    r = env.client.post("/api/auth/session", headers=h)
+    assert r.status_code == 200 and "ved3d_session=" in r.headers["set-cookie"]
+
+    r = env.client.post("/api/auth/logout")
+    assert r.status_code == 200
+    cleared = r.headers["set-cookie"].lower()
+    assert cleared.startswith('ved3d_session=""') or "max-age=0" in cleared

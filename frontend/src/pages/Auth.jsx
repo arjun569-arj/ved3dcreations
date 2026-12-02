@@ -12,8 +12,22 @@ import { useApp } from "../context/AppContext";
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
+// Only send people back to our own sites after login (prevents open redirects).
+const safeRedirectTarget = (value) => {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    const ours = url.protocol === 'https:' && (host === 'ved3dcreations.com' || host.endsWith('.ved3dcreations.com'));
+    const local = url.protocol === 'http:' && host === 'localhost';
+    return ours || local ? url.toString() : null;
+  } catch {
+    return null;
+  }
+};
+
 export default function Auth() {
-  const { login } = useApp();
+  const { login, user, loading: authLoading } = useApp();
   const [isLogin, setIsLogin] = useState(true);
   const [referrerName, setReferrerName] = useState("");
   const [formData, setFormData] = useState({
@@ -25,6 +39,22 @@ export default function Auth() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+  const redirectTarget = safeRedirectTarget(new URLSearchParams(location.search).get("redirect"));
+  const [redirecting, setRedirecting] = useState(false);
+
+  // Already logged in and sent here by another Ved3D site: refresh the shared
+  // login cookie and send them straight back.
+  useEffect(() => {
+    if (authLoading || !user || !redirectTarget) return;
+    setRedirecting(true);
+    axios
+      .post(`${API}/auth/session`, {}, {
+        withCredentials: true,
+        headers: { Authorization: `Bearer ${sessionStorage.getItem("token")}` },
+      })
+      .then(() => window.location.assign(redirectTarget))
+      .catch(() => setRedirecting(false)); // session expired: show the login form
+  }, [authLoading, user, redirectTarget]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -62,15 +92,20 @@ export default function Auth() {
       const payload = isLogin
         ? { email: formData.email, password: formData.password }
         : formData;
-      const response = await axios.post(`${API}${endpoint}`, payload);
+      // withCredentials lets the browser store the shared login cookie.
+      const response = await axios.post(`${API}${endpoint}`, payload, { withCredentials: true });
 
-      if (isLogin) {
+      if (isLogin || redirectTarget) {
         login(response.data.user, response.data.token);
       }
 
       toast.success(
         isLogin ? "Logged in successfully!" : "Account created successfully!"
       );
+      if (redirectTarget) {
+        window.location.assign(redirectTarget);
+        return;
+      }
       navigate("/");
     } catch (error) {
       toast.error(error.response?.data?.detail || "Authentication failed");
@@ -78,6 +113,17 @@ export default function Auth() {
       setLoading(false);
     }
   };
+
+  if (redirecting) {
+    return (
+      <div className="min-h-screen flex items-center justify-center px-6 pt-20" data-testid="auth-redirecting">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-10 w-10 border-4 border-primary border-t-transparent mx-auto mb-4" />
+          <p className="text-muted-foreground">Taking you back…</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

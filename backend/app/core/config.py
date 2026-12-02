@@ -43,6 +43,12 @@ class Settings:
         cors_origins = os.environ.get('CORS_ORIGINS', '')
         self.CORS_ORIGINS = [origin.strip() for origin in cors_origins.split(',')] if cors_origins else []
         
+        # Shared login cookie so other *.ved3dcreations.com sites (e.g. the
+        # letter creation tool) can check that the visitor is logged in.
+        self.SESSION_COOKIE_NAME = os.environ.get('SESSION_COOKIE_NAME', 'ved3d_session')
+        self.SESSION_COOKIE_DOMAIN = os.environ.get('SESSION_COOKIE_DOMAIN', '.ved3dcreations.com') or None
+        self.SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', 'true').lower() != 'false'
+
         # Sitemap settings
         self.BASE_URL = os.environ.get('BASE_URL', 'https://ved3dcreations.com')
         
