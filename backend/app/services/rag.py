@@ -156,3 +156,9 @@ async def build_retrieved_context(query: str, top_k: int | None = None) -> Tuple
         "total_docs": len(docs),
     }
     return "\n".join(context_lines), metadata
+
+
+async def known_product_slugs() -> Set[str]:
+    """Slugs of real products, used to drop [[links]] the model made up."""
+    docs = await _load_docs()
+    return {str(d["slug"]) for d in docs if d.get("kind") == "product" and d.get("slug")}

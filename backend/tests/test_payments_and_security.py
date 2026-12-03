@@ -24,7 +24,7 @@ DB_MODULES = [
     "app.routes.auth", "app.routes.orders", "app.routes.cart", "app.routes.admin",
     "app.routes.referral", "app.routes.chat", "app.routes.core", "app.routes.products",
     "app.services.designs", "app.routes.designs",
-    "app.services.coupons", "app.routes.coupons",
+    "app.services.coupons", "app.routes.coupons", "app.services.rag",
 ]
 
 

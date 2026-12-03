@@ -28,10 +28,17 @@ class Settings:
         
         self.MAILTRAP_API_KEY = os.environ.get('MAILTRAP_API_KEY')
         
+        # Chat assistant: OpenRouter (free models). OPENAI_API_KEY is optional and only
+        # used for OpenAI's free moderation endpoint as an extra input check.
         self.OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY')
-        self.AI_REQUEST_TIMEOUT_SECONDS = int(os.environ.get('AI_REQUEST_TIMEOUT_SECONDS', '20'))
-        self.AI_MAX_RETRIES = int(os.environ.get('AI_MAX_RETRIES', '2'))
-        self.AI_MODEL = os.environ.get('AI_MODEL', 'gpt-4o-mini')
+        self.OPENROUTER_API_KEY = os.environ.get('OPENROUTER_API_KEY')
+        self.OPENROUTER_BASE_URL = os.environ.get('OPENROUTER_BASE_URL', 'https://openrouter.ai/api/v1')
+        self.AI_REQUEST_TIMEOUT_SECONDS = int(os.environ.get('AI_REQUEST_TIMEOUT_SECONDS', '45'))
+        self.AI_MAX_RETRIES = int(os.environ.get('AI_MAX_RETRIES', '1'))
+        self.AI_MODEL = os.environ.get('AI_MODEL', 'nvidia/nemotron-3-ultra-550b-a55b:free')
+        # Tried in order by OpenRouter when the main model is busy or rate-limited.
+        self.AI_FALLBACK_MODELS = [m.strip() for m in os.environ.get(
+            'AI_FALLBACK_MODELS', 'google/gemma-4-31b-it:free,openrouter/free').split(',') if m.strip()]
         self.AI_MAX_TURNS = int(os.environ.get('AI_MAX_TURNS', '6'))
         self.CHAT_RATE_LIMIT_COUNT = int(os.environ.get('CHAT_RATE_LIMIT_COUNT', '12'))
         self.CHAT_RATE_LIMIT_WINDOW_SECONDS = int(os.environ.get('CHAT_RATE_LIMIT_WINDOW_SECONDS', '60'))
